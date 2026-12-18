@@ -1,0 +1,10 @@
+{
+  "name": "emergent-structures-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Static research interface for ΔL emergence experiments",
+  "scripts": {
+    "serve": "python -m http.server 4173"
+  }
+}

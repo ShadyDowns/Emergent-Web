@@ -1,0 +1,2238 @@
+import { i18n } from './js/i18n.js';
+import {
+  DEFAULT_ANALYSIS_STEPS,
+  ENGINE_ID,
+  NetworkEngine,
+  analyzeNetwork,
+  classifyNetwork,
+  generateGraph,
+  normalizeSeed,
+  parseEdgeDSL,
+  serializeEdges,
+} from './js/math/delta-engine.js';
+import {
+  V8D_ENGINE_ID,
+  V8D_FRAMES,
+  V8DEngine,
+  findRichV8DSeed,
+} from './js/math/v8d-engine.js';
+import { GraphView } from './js/viz/graph-view.js';
+import { FrameView } from './js/viz/frame-view.js';
+import * as Atlas from './js/atlas.js';
+
+/* ================================================================== */
+/* Configuration                                                       */
+/* ================================================================== */
+
+/**
+ * giscus configuration.
+ * Replace these values with the identifiers generated at https://giscus.app
+ * for your own public GitHub repository to enable public comments.
+ */
+const GISCUS_CONFIG = {
+  repo: 'YOUR_GITHUB_USER/emergent-structures',
+  repoId: '',
+  category: 'Announcements',
+  categoryId: '',
+  mapping: 'pathname',
+  strict: '0',
+  reactionsEnabled: '1',
+  inputPosition: 'top',
+  theme: 'transparent_dark',
+};
+
+const STORAGE_LANG_KEY = 'esl.lang.v1';
+const SCAN_COUNT = 400;
+const MAX_EXPORT_HISTORY = 2000;
+
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ================================================================== */
+/* State                                                               */
+/* ================================================================== */
+
+const state = {
+  mode: 'network',
+  running: false,
+  speed: 4,
+  preview: null,
+  graphView: null,
+  frameView: null,
+  heroView: null,
+  network: {
+    engine: null,
+    source: 'generated',
+    seed: 20260826,
+    n: 6,
+    m: 9,
+    impulse: 1,
+    customEdges: null,
+    analysis: null,
+    classification: null,
+    selectedNode: null,
+  },
+  v8d: {
+    engine: null,
+    seed: 20260826,
+    chains: 6,
+    length: 10,
+    wI: 1,
+    chi: 0,
+    eta: 1,
+    selected: null,
+    analysis: null,
+  },
+  atlas: {
+    entries: [],
+    filter: 'all',
+    search: '',
+    compare: [],
+    scanResults: [],
+    scanBusy: false,
+    scanProgress: 0,
+    scanText: '',
+    modalEntry: null,
+  },
+};
+
+let scanWorker = null;
+let scanGeneration = 0;
+let toastTimer = null;
+let feedbackTimer = null;
+
+/* ================================================================== */
+/* Small helpers                                                       */
+/* ================================================================== */
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function clampInt(value, min, max) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return min;
+  return clamp(Math.trunc(number), min, max);
+}
+
+function esc(value) {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function formatSigned(value) {
+  if (!Number.isFinite(value)) return '—';
+  if (value === 0) return '0';
+  const abs = Math.abs(value);
+  const body = Number.isInteger(abs) ? String(abs) : formatNumber(abs);
+  return value > 0 ? `+${body}` : `−${body}`;
+}
+
+function formatNumber(value) {
+  if (!Number.isFinite(value)) return '—';
+  const abs = Math.abs(value);
+  if (abs === 0) return '0';
+  if (abs >= 10000 || abs < 0.001) return value.toExponential(2).replace('-', '−');
+  if (Number.isInteger(value)) return String(value).replace('-', '−');
+  return Number(value.toFixed(4)).toString().replace('-', '−');
+}
+
+function toneFor(value) {
+  if (!Number.isFinite(value) || value === 0) return 'tone-zero';
+  return value > 0 ? 'tone-pos' : 'tone-neg';
+}
+
+function labelForTag(tag) {
+  const key = `metric.label.${tag}`;
+  return i18n.has(key) ? i18n.t(key) : tag;
+}
+
+function yesNo(value) {
+  return i18n.t(value ? 'detail.yes' : 'detail.no');
+}
+
+function randomSeed() {
+  try {
+    const values = new Uint32Array(1);
+    crypto.getRandomValues(values);
+    return values[0] >>> 0;
+  } catch {
+    return (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0;
+  }
+}
+
+function showToast(message) {
+  const element = $('#toast');
+  if (!element) return;
+  clearTimeout(toastTimer);
+  element.textContent = message;
+  element.hidden = false;
+  requestAnimationFrame(() => element.classList.add('is-visible'));
+  toastTimer = setTimeout(() => {
+    element.classList.remove('is-visible');
+    setTimeout(() => {
+      element.hidden = true;
+    }, 260);
+  }, 3400);
+}
+
+/* ================================================================== */
+/* Navigation, language, reveal                                        */
+/* ================================================================== */
+
+function setupNavigation() {
+  const header = $('#site-header');
+  const navToggle = $('#nav-toggle');
+  const nav = $('#site-nav');
+
+  const onScroll = () => header.classList.toggle('is-scrolled', window.scrollY > 24);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  navToggle?.addEventListener('click', () => {
+    const open = header.classList.toggle('nav-open');
+    navToggle.setAttribute('aria-expanded', String(open));
+  });
+  nav?.addEventListener('click', (event) => {
+    if (event.target.closest('a')) {
+      header.classList.remove('nav-open');
+      navToggle?.setAttribute('aria-expanded', 'false');
+    }
+  });
+  document.addEventListener('click', (event) => {
+    if (!header.contains(event.target)) {
+      header.classList.remove('nav-open');
+      navToggle?.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  const sections = ['lab', 'atlas', 'docs', 'discussion']
+    .map((id) => document.getElementById(id))
+    .filter(Boolean);
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          $$('.site-nav a').forEach((link) =>
+            link.classList.toggle('is-active', link.dataset.nav === entry.target.id),
+          );
+        });
+      },
+      { rootMargin: '-38% 0px -55% 0px', threshold: 0 },
+    );
+    sections.forEach((section) => observer.observe(section));
+  }
+
+  $('#lang-switch')?.addEventListener('click', (event) => {
+    const option = event.target.closest('[data-lang-option]');
+    const next = option ? option.dataset.langOption : i18n.lang === 'en' ? 'cs' : 'en';
+    i18n.setLang(next);
+  });
+
+  window.addEventListener('hashchange', () => {
+    if (location.hash.startsWith('#lab?')) location.reload();
+  });
+}
+
+function setupReveal() {
+  const elements = $$('.reveal');
+  if (prefersReducedMotion || !('IntersectionObserver' in window)) {
+    elements.forEach((element) => element.classList.add('is-visible'));
+    return;
+  }
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          observer.unobserve(entry.target);
+        }
+      });
+    },
+    { threshold: 0.08, rootMargin: '0px 0px -6% 0px' },
+  );
+  elements.forEach((element) => observer.observe(element));
+}
+
+function handleLanguageChange() {
+  applyModeLabels();
+  updatePlayButton();
+  renderHud();
+  renderTimeline();
+  renderInspector();
+  renderSelection();
+  renderAtlas();
+  refreshScanStatus();
+  hideTooltip();
+  updateGiscus(true);
+  if (state.atlas.modalEntry && !$('#atlas-modal').hidden) {
+    const entry = resolveAtlasEntry(state.atlas.modalEntry.id);
+    if (entry) {
+      state.atlas.modalEntry = entry;
+      $('#modal-body').innerHTML = atlasModalHTML(entry);
+    }
+  }
+}
+
+/* ================================================================== */
+/* Hero                                                                */
+/* ================================================================== */
+
+function setupHero() {
+  const canvas = $('#hero-canvas');
+  if (!canvas) return;
+  const generated = generateGraph({ seed: 20260826, n: 6, m: 9 });
+  const engine = new NetworkEngine({
+    n: generated.n,
+    edges: generated.edges,
+    seed: 20260826,
+  });
+  state.heroView = new GraphView({
+    canvas,
+    engine,
+    interactive: false,
+    ambient: true,
+    reducedMotion: prefersReducedMotion,
+  });
+
+  $('#hero-enter')?.addEventListener('click', () => {
+    if (!prefersReducedMotion) setRunning(true);
+  });
+}
+
+/* ================================================================== */
+/* Laboratory — engine setup                                           */
+/* ================================================================== */
+
+function parseHashParams() {
+  const raw = location.hash.replace(/^#/, '');
+  if (!raw.startsWith('lab?')) return null;
+  return new URLSearchParams(raw.slice(raw.indexOf('?') + 1));
+}
+
+function updateHash() {
+  const params = new URLSearchParams();
+  params.set('mode', state.mode);
+  if (state.mode === 'network') {
+    params.set('n', String(state.network.n));
+    params.set('m', String(state.network.m));
+    params.set('seed', String(state.network.seed));
+    if (state.network.customEdges) {
+      params.set('custom', serializeEdges(state.network.customEdges.edges));
+    }
+  } else {
+    params.set('c', String(state.v8d.chains));
+    params.set('len', String(state.v8d.length));
+    params.set('wI', String(state.v8d.wI));
+    params.set('chi', String(state.v8d.chi));
+    params.set('eta', state.v8d.eta ? '1' : '0');
+    params.set('seed', String(state.v8d.seed));
+  }
+  params.set('speed', String(state.speed));
+  const url = `${location.pathname}${location.search}#lab?${params.toString()}`;
+  try {
+    history.replaceState(null, '', url);
+  } catch {
+    /* file:// or sandboxed contexts can reject replaceState */
+  }
+}
+
+function shareUrl() {
+  const params = new URLSearchParams();
+  params.set('mode', state.mode);
+  if (state.mode === 'network') {
+    params.set('n', String(state.network.n));
+    params.set('m', String(state.network.m));
+    params.set('seed', String(state.network.seed));
+    if (state.network.customEdges) params.set('custom', serializeEdges(state.network.customEdges.edges));
+  } else {
+    params.set('c', String(state.v8d.chains));
+    params.set('len', String(state.v8d.length));
+    params.set('wI', String(state.v8d.wI));
+    params.set('chi', String(state.v8d.chi));
+    params.set('eta', state.v8d.eta ? '1' : '0');
+    params.set('seed', String(state.v8d.seed));
+  }
+  params.set('speed', String(state.speed));
+  return `${location.origin}${location.pathname}${location.search}#lab?${params.toString()}`;
+}
+
+async function copyShareLink() {
+  const url = shareUrl();
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast(i18n.t('toast.linkCopied'));
+    return;
+  } catch {
+    /* fall through to legacy copy */
+  }
+  try {
+    const area = document.createElement('textarea');
+    area.value = url;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    showToast(i18n.t(ok ? 'toast.linkCopied' : 'toast.linkFailed'));
+  } catch {
+    showToast(i18n.t('toast.linkFailed'));
+  }
+}
+
+function initNetworkFromParams(
+  { seed, n, m, impulse = 1, customEdges = null },
+  { updateUrl = false } = {},
+) {
+  const safeSeed = normalizeSeed(seed, 20260826);
+  const safeN = clampInt(n, 3, 8);
+  const safeM = clampInt(m, 2, 12);
+  let engine;
+  if (customEdges) {
+    engine = new NetworkEngine({
+      n: customEdges.n,
+      edges: customEdges.edges,
+      impulse,
+      seed: safeSeed,
+      source: 'custom',
+    });
+  } else {
+    const generated = generateGraph({ seed: safeSeed, n: safeN, m: safeM, impulse });
+    engine = new NetworkEngine({
+      n: generated.n,
+      edges: generated.edges,
+      impulse,
+      seed: safeSeed,
+      source: 'generated',
+    });
+  }
+  const analysis = engine.analyze(DEFAULT_ANALYSIS_STEPS);
+  const classification = classifyNetwork(analysis);
+
+  state.network = {
+    ...state.network,
+    engine,
+    analysis,
+    classification,
+    seed: safeSeed,
+    n: customEdges ? customEdges.n : safeN,
+    m: customEdges ? customEdges.edges.length : safeM,
+    impulse,
+    customEdges: customEdges ? { n: customEdges.n, edges: customEdges.edges.map((e) => e.slice()) } : null,
+    source: engine.source,
+    selectedNode: null,
+  };
+
+  state.running = false;
+  state.preview = null;
+  state.accumulator = 0;
+  $('#preview-banner').hidden = true;
+
+  if (state.graphView) {
+    state.graphView.setEngine(engine, { fit: true });
+    state.graphView.setSelectedNode(null);
+  }
+  if (updateUrl) updateHash();
+}
+
+function initV8D({ seed, chains, length, wI, chi, eta }, { updateUrl = false } = {}) {
+  const baseSeed = normalizeSeed(seed, 20260826);
+  const safeChains = clampInt(chains, 3, 6);
+  const safeLength = clampInt(length, 6, 12);
+  const safeWI = [-1, 0, 1, 2].includes(Number(wI)) ? Number(wI) : 1;
+  const safeChi = [-1, 0, 1].includes(Number(chi)) ? Number(chi) : 0;
+  const safeEta = eta ? 1 : 0;
+
+  const rich = findRichV8DSeed({
+    baseSeed,
+    tries: 24,
+    chains: safeChains,
+    length: safeLength,
+    wI: safeWI,
+    chi: safeChi,
+    eta: safeEta,
+  });
+  const actualSeed = rich?.seed ?? baseSeed;
+  const engine = new V8DEngine({
+    seed: actualSeed,
+    chains: safeChains,
+    length: safeLength,
+    wI: safeWI,
+    chi: safeChi,
+    eta: safeEta,
+  });
+
+  state.v8d = {
+    engine,
+    seed: actualSeed,
+    chains: safeChains,
+    length: safeLength,
+    wI: safeWI,
+    chi: safeChi,
+    eta: safeEta,
+    selected: null,
+    analysis: engine.analyze(),
+  };
+
+  state.running = false;
+  state.preview = null;
+  state.accumulator = 0;
+  $('#preview-banner').hidden = true;
+
+  if (state.frameView) {
+    state.frameView.setEngine(engine);
+    state.frameView.setSelected(null);
+  }
+  if (updateUrl) updateHash();
+}
+
+/* ================================================================== */
+/* Laboratory — controls                                               */
+/* ================================================================== */
+
+function readControls() {
+  const number = (selector, fallback) => {
+    const value = Number($(selector)?.value);
+    return Number.isFinite(value) ? value : fallback;
+  };
+  return {
+    seed: normalizeSeed($('#seed')?.value, 20260826),
+    n: clampInt(number('#param-nodes', 6), 3, 8),
+    m: clampInt(number('#param-edges', 9), 2, 12),
+    chains: clampInt(number('#param-chains', 6), 3, 6),
+    length: clampInt(number('#param-length', 10), 6, 12),
+    wI: number('#param-wi', 1),
+    chi: number('#param-chi', 0),
+    eta: $('#param-eta')?.checked ? 1 : 0,
+    speed: clamp(number('#speed', 4), 0.5, 16),
+  };
+}
+
+function syncRangeOutputs() {
+  $('#nodes-value').textContent = $('#param-nodes').value;
+  $('#edges-value').textContent = $('#param-edges').value;
+  $('#chains-value').textContent = $('#param-chains').value;
+  $('#length-value').textContent = $('#param-length').value;
+  $('#speed-value').textContent = `${Number($('#speed').value).toFixed(1)}×`;
+}
+
+function syncControlsToMode() {
+  if (state.mode === 'network') {
+    $('#seed').value = state.network.seed;
+    $('#param-nodes').value = clampInt(state.network.n, 3, 8);
+    $('#param-edges').value = clampInt(state.network.m, 2, 12);
+  } else {
+    $('#seed').value = state.v8d.seed;
+    $('#param-chains').value = clampInt(state.v8d.chains, 3, 6);
+    $('#param-length').value = clampInt(state.v8d.length, 6, 12);
+    $('#param-wi').value = String(state.v8d.wI);
+    $('#param-chi').value = String(state.v8d.chi);
+    $('#param-eta').checked = Boolean(state.v8d.eta);
+  }
+  syncRangeOutputs();
+}
+
+function applyModeUI() {
+  const isNetwork = state.mode === 'network';
+  $('#lab-graph-canvas').hidden = !isNetwork;
+  $('#lab-frame-canvas').hidden = isNetwork;
+  $$('[data-mode-panel]').forEach((panel) => {
+    panel.hidden = panel.dataset.modePanel !== state.mode;
+  });
+  $$('[data-mode]').forEach((button) => {
+    const active = button.dataset.mode === state.mode;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  applyModeLabels();
+}
+
+function applyModeLabels() {
+  const isNetwork = state.mode === 'network';
+  $('#mode-badge').textContent = i18n.t(isNetwork ? 'lab.modeBadgeNetwork' : 'lab.modeBadgeV8D');
+  $('#stage-mode-label').textContent = i18n.t(isNetwork ? 'lab.stageModeNetwork' : 'lab.stageModeV8D');
+  const nodesLabel = $('#hud-nodes')?.previousElementSibling;
+  const edgesLabel = $('#hud-edges')?.previousElementSibling;
+  const extraLabel = $('#hud-extra-label');
+  if (nodesLabel) nodesLabel.textContent = i18n.t(isNetwork ? 'lab.hudNodes' : 'lab.hudChains');
+  if (edgesLabel) edgesLabel.textContent = i18n.t(isNetwork ? 'lab.hudEdges' : 'lab.hudFrames');
+  if (extraLabel) extraLabel.textContent = i18n.t(isNetwork ? 'lab.hudExtraNetwork' : 'lab.hudExtraV8D');
+  const hint = $('#stage-hint .mono');
+  if (hint) hint.textContent = i18n.t(isNetwork ? 'lab.stageHint' : 'lab.stageHintV8D');
+  const resetView = $('#btn-view-reset');
+  if (resetView) resetView.hidden = isNetwork;
+  $('#btn-zoom-in').setAttribute('aria-label', 'Zoom in');
+  $('#btn-zoom-out').setAttribute('aria-label', 'Zoom out');
+}
+
+function updatePlayButton() {
+  const label = i18n.t(state.running ? 'lab.pause' : 'lab.start');
+  const labelElement = $('#play-label');
+  if (labelElement) labelElement.textContent = label;
+  const icon = $('#play-icon');
+  if (icon) icon.textContent = state.running ? '⏸' : '▶';
+  const button = $('#btn-play');
+  if (button) {
+    button.classList.toggle('is-running', state.running);
+    button.setAttribute('aria-label', label);
+  }
+  $('#run-dot')?.classList.toggle('is-on', state.running);
+}
+
+function setRunning(flag) {
+  if (flag) {
+    if (state.mode === 'network' && !state.network.engine) return;
+    if (state.mode === 'v8d' && !state.v8d.engine) return;
+    if (state.preview !== null) exitPreview(true);
+    state.accumulator = 0;
+  }
+  state.running = Boolean(flag);
+  updatePlayButton();
+  renderHud();
+}
+
+function enterPreview(step) {
+  const engine = activeEngine();
+  if (!engine) return;
+  state.running = false;
+  state.preview = step;
+  updatePlayButton();
+  const snapshot = engine.getSnapshot(step);
+  const banner = $('#preview-banner');
+  banner.hidden = false;
+  $('#preview-label').textContent = i18n.t('lab.previewLabel', {
+    step: snapshot.step,
+    total: engine.t,
+  });
+  if (state.mode === 'network') state.graphView.setSnapshot(snapshot);
+  else state.frameView.setSnapshot(snapshot);
+  renderHud();
+  renderTimeline();
+  renderInspector();
+  renderSelection();
+}
+
+function exitPreview(render = true) {
+  if (state.preview === null) return;
+  state.preview = null;
+  $('#preview-banner').hidden = true;
+  if (state.mode === 'network') state.graphView.setSnapshot(null);
+  else state.frameView.setSnapshot(null);
+  if (render) {
+    renderHud();
+    renderTimeline();
+    renderInspector();
+    renderSelection();
+  }
+}
+
+function activeEngine() {
+  return state.mode === 'network' ? state.network.engine : state.v8d.engine;
+}
+
+function manualStep() {
+  if (!activeEngine()) return;
+  if (state.running) {
+    state.running = false;
+    updatePlayButton();
+  }
+  if (state.preview !== null) exitPreview(false);
+  doStep();
+}
+
+function doStep() {
+  if (state.mode === 'network') {
+    const network = state.network;
+    if (!network.engine) return;
+    const snapshot = network.engine.step();
+    state.graphView.onStep(snapshot);
+    network.analysis = network.engine.analyze(DEFAULT_ANALYSIS_STEPS);
+    network.classification = classifyNetwork(network.analysis);
+  } else {
+    const v8d = state.v8d;
+    if (!v8d.engine) return;
+    const snapshot = v8d.engine.step();
+    state.frameView.onStep(snapshot);
+    v8d.analysis = v8d.engine.analyze();
+  }
+  state.preview = null;
+  $('#preview-banner').hidden = true;
+  renderHud();
+  renderTimeline();
+  renderInspector();
+  renderSelection();
+}
+
+function resetExperiment({ silent = false } = {}) {
+  if (!activeEngine()) return;
+  state.running = false;
+  state.preview = null;
+  state.accumulator = 0;
+  $('#preview-banner').hidden = true;
+  if (state.mode === 'network') {
+    const network = state.network;
+    network.engine.reset();
+    network.selectedNode = null;
+    network.analysis = network.engine.analyze(DEFAULT_ANALYSIS_STEPS);
+    network.classification = classifyNetwork(network.analysis);
+    state.graphView.setEngine(network.engine, { fit: false });
+    state.graphView.setSelectedNode(null);
+  } else {
+    const v8d = state.v8d;
+    v8d.engine.reset();
+    v8d.selected = null;
+    v8d.analysis = v8d.engine.analyze();
+    state.frameView.setEngine(v8d.engine);
+    state.frameView.setSelected(null);
+  }
+  hideTooltip();
+  renderAll();
+  if (!silent) showToast(i18n.t('toast.reset'));
+}
+
+function applyParamsFromControls({ silent = false } = {}) {
+  const controls = readControls();
+  state.speed = controls.speed;
+  if (state.preview !== null) {
+    state.preview = null;
+    state.graphView.setSnapshot(null);
+    state.frameView.setSnapshot(null);
+    $('#preview-banner').hidden = true;
+  }
+  if (state.mode === 'network') {
+    state.network.n = controls.n;
+    state.network.m = controls.m;
+    state.network.customEdges = null;
+    $('#custom-edges').value = '';
+    clearStructureFeedback();
+    initNetworkFromParams({
+      seed: controls.seed,
+      n: controls.n,
+      m: controls.m,
+      impulse: 1,
+      customEdges: null,
+    });
+  } else {
+    initV8D({
+      seed: controls.seed,
+      chains: controls.chains,
+      length: controls.length,
+      wI: controls.wI,
+      chi: controls.chi,
+      eta: controls.eta,
+    });
+  }
+  syncControlsToMode();
+  updateHash();
+  renderAll();
+  if (!silent) showToast(i18n.t('toast.paramsApplied'));
+}
+
+function randomizeExperiment() {
+  const seed = randomSeed();
+  if (state.mode === 'network') {
+    const network = state.network;
+    network.seed = seed;
+    network.customEdges = null;
+    $('#custom-edges').value = '';
+    clearStructureFeedback();
+    initNetworkFromParams({
+      seed,
+      n: network.n,
+      m: network.m,
+      impulse: 1,
+      customEdges: null,
+    });
+  } else {
+    initV8D({
+      seed,
+      chains: state.v8d.chains,
+      length: state.v8d.length,
+      wI: state.v8d.wI,
+      chi: state.v8d.chi,
+      eta: state.v8d.eta,
+    });
+  }
+  syncControlsToMode();
+  updateHash();
+  renderAll();
+  showToast(i18n.t('toast.randomized'));
+}
+
+function setMode(mode, { fromInit = false } = {}) {
+  if (mode !== 'network' && mode !== 'v8d') return;
+  if (state.mode === mode && !fromInit) {
+    applyModeUI();
+    return;
+  }
+  state.running = false;
+  state.preview = null;
+  state.accumulator = 0;
+  $('#preview-banner').hidden = true;
+  state.mode = mode;
+  applyModeUI();
+
+  if (mode === 'v8d' && !state.v8d.engine) {
+    const controls = readControls();
+    initV8D({
+      seed: state.v8d.seed,
+      chains: controls.chains,
+      length: controls.length,
+      wI: controls.wI,
+      chi: controls.chi,
+      eta: controls.eta,
+    });
+  } else if (mode === 'network' && !state.network.engine) {
+    const controls = readControls();
+    initNetworkFromParams({
+      seed: controls.seed,
+      n: controls.n,
+      m: controls.m,
+      impulse: 1,
+    });
+  }
+  if (state.graphView) state.graphView.setSnapshot(null);
+  if (state.frameView) state.frameView.setSnapshot(null);
+  hideTooltip();
+  syncControlsToMode();
+  applyModeUI();
+  updatePlayButton();
+  renderAll();
+  if (!fromInit) updateHash();
+
+  requestAnimationFrame(() => {
+    if (mode === 'network') state.graphView.resize({ fit: true });
+    else {
+      state.frameView.resizeNow();
+      state.frameView.fit();
+    }
+  });
+}
+
+/* ================================================================== */
+/* Laboratory — structure editor                                       */
+/* ================================================================== */
+
+function setStructureFeedback(message, error = false) {
+  const element = $('#structure-feedback');
+  if (!element) return;
+  element.textContent = message;
+  element.classList.toggle('is-error', error);
+  element.classList.toggle('is-ok', !error && Boolean(message));
+  clearTimeout(feedbackTimer);
+  if (message) {
+    feedbackTimer = setTimeout(() => {
+      if (element.classList.contains('is-ok')) {
+        element.textContent = '';
+        element.classList.remove('is-ok');
+      }
+    }, 5000);
+  }
+}
+
+function clearStructureFeedback() {
+  clearTimeout(feedbackTimer);
+  const element = $('#structure-feedback');
+  if (!element) return;
+  element.textContent = '';
+  element.classList.remove('is-error', 'is-ok');
+}
+
+function applyCustomStructure() {
+  const textarea = $('#custom-edges');
+  try {
+    const parsed = parseEdgeDSL(textarea.value);
+    if (state.mode !== 'network') setMode('network');
+    const controls = readControls();
+    state.network.n = clampInt(parsed.n, 3, 8);
+    state.network.m = clampInt(parsed.edges.length, 2, 12);
+    state.network.customEdges = { n: parsed.n, edges: parsed.edges };
+    initNetworkFromParams({
+      seed: controls.seed,
+      n: state.network.n,
+      m: state.network.m,
+      impulse: 1,
+      customEdges: parsed,
+    });
+    syncControlsToMode();
+    updateHash();
+    renderAll();
+    setStructureFeedback(i18n.t('structure.ok', { n: parsed.n, m: parsed.edges.length }));
+    showToast(i18n.t('toast.structureApplied'));
+  } catch (error) {
+    const message = String(error?.message ?? error);
+    let text;
+    if (message === 'EMPTY') text = i18n.t('structure.error.empty');
+    else if (message === 'UNREACHABLE') text = i18n.t('structure.error.unreachable');
+    else if (message === 'NODE_RANGE') text = i18n.t('structure.error.nodeRange');
+    else if (message === 'TOO_MANY_NODES') text = i18n.t('structure.error.tooManyNodes');
+    else if (message.startsWith('TOKEN:')) {
+      text = i18n.t('structure.error.token', { token: message.slice(6) });
+    } else text = message;
+    setStructureFeedback(text, true);
+  }
+}
+
+/* ================================================================== */
+/* Laboratory — rendering                                              */
+/* ================================================================== */
+
+function renderAll() {
+  applyModeLabels();
+  updatePlayButton();
+  renderHud();
+  renderTimeline();
+  renderInspector();
+  renderSelection();
+}
+
+function effectiveNetworkSnapshot() {
+  const network = state.network;
+  if (!network.engine) return null;
+  if (state.preview !== null) return network.engine.getSnapshot(state.preview);
+  return network.engine.lastStep;
+}
+
+function effectiveV8DSnapshot() {
+  const v8d = state.v8d;
+  if (!v8d.engine) return null;
+  if (state.preview !== null) return v8d.engine.getSnapshot(state.preview);
+  return v8d.engine.last;
+}
+
+function currentStatusKey() {
+  if (state.preview !== null) return 'status.preview';
+  if (state.running) return 'status.running';
+  if (state.mode === 'network') {
+    const network = state.network;
+    const snapshot = network.engine?.lastStep;
+    const silent = snapshot && network.engine.t > 0 && snapshot.delta.every((x) => x === 0);
+    if (silent) return 'status.quiescent';
+    return network.engine?.t > 0 ? 'status.paused' : 'status.ready';
+  }
+  const v8d = state.v8d;
+  if (v8d.engine?.t > 0 && (v8d.engine.cyclePeriod || 0) > 0) {
+    return state.running ? 'status.running' : 'status.paused';
+  }
+  return v8d.engine?.t > 0 ? 'status.paused' : 'status.ready';
+}
+
+function renderHud() {
+  const stepEl = $('#hud-step');
+  const periodEl = $('#hud-period');
+  const extraEl = $('#hud-extra');
+  const statusEl = $('#hud-status');
+  if (!stepEl) return;
+
+  if (state.mode === 'network') {
+    const network = state.network;
+    const engine = network.engine;
+    if (!engine) return;
+    stepEl.textContent = String(state.preview !== null ? state.preview : engine.t);
+    $('#hud-nodes').textContent = String(engine.n);
+    $('#hud-edges').textContent = String(engine.edges.length);
+    const outputPeriod = network.analysis?.period ?? 0;
+    periodEl.textContent = outputPeriod ? String(outputPeriod) : '—';
+    extraEl.textContent = String(engine.crossings?.length ?? 0);
+  } else {
+    const v8d = state.v8d;
+    const engine = v8d.engine;
+    if (!engine) return;
+    const snapshot = effectiveV8DSnapshot();
+    stepEl.textContent = String(state.preview !== null ? state.preview : engine.t);
+    $('#hud-nodes').textContent = String(engine.params.chains);
+    $('#hud-edges').textContent = String(engine.params.chains * engine.params.length);
+    periodEl.textContent = engine.cyclePeriod ? String(engine.cyclePeriod) : '—';
+    extraEl.textContent = String(snapshot?.intersectionPoints?.length ?? 0);
+  }
+  const statusKey = currentStatusKey();
+  statusEl.textContent = i18n.t(statusKey);
+  statusEl.dataset.status = statusKey.replace('status.', '');
+}
+
+function isNetworkQuiescent() {
+  const engine = state.network.engine;
+  if (!engine || engine.t === 0) return false;
+  return engine.current.every((value) => value === 0);
+}
+
+function renderTimeline() {
+  const track = $('#timeline');
+  const empty = $('#timeline-empty');
+  const count = $('#history-count');
+  if (!track) return;
+  const engine = activeEngine();
+  if (!engine) {
+    track.innerHTML = '';
+    return;
+  }
+  count.textContent = String(engine.t);
+  const snapshots = engine.history.slice(-36);
+  empty.hidden = engine.history.length > 0;
+  track.innerHTML = '';
+  const fragment = document.createDocumentFragment();
+
+  snapshots.forEach((snapshot) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'timeline-chip';
+    button.setAttribute('role', 'listitem');
+    const active = state.preview !== null ? state.preview === snapshot.step : snapshot.step === engine.history.at(-1).step;
+    button.classList.toggle('is-active', active);
+    button.dataset.step = String(snapshot.step);
+
+    const stepLabel = document.createElement('span');
+    stepLabel.className = 'timeline-step';
+    stepLabel.textContent = i18n.t('timeline.step', { step: snapshot.step });
+
+    const detailLabel = document.createElement('span');
+    detailLabel.className = 'timeline-detail mono';
+    if (state.mode === 'network') {
+      const target = snapshot.delta[engine.n - 1] ?? 0;
+      const activeCount = snapshot.activeEdges.length;
+      detailLabel.textContent = `ΔL ${formatSigned(target)} · ${i18n.t('timeline.active', { count: activeCount })}`;
+      detailLabel.classList.add(toneFor(target));
+    } else {
+      detailLabel.textContent = `∩ ${snapshot.intersectionPoints?.length ?? 0} · ↻ ${snapshot.activeSegments?.length ?? 0}`;
+    }
+
+    button.append(stepLabel, detailLabel);
+    button.addEventListener('click', () => enterPreview(snapshot.step));
+    fragment.appendChild(button);
+  });
+
+  track.appendChild(fragment);
+  requestAnimationFrame(() => {
+    if (state.preview === null) track.scrollLeft = track.scrollWidth;
+  });
+}
+
+function renderInspector() {
+  const mode = state.mode;
+  const pill = $('#class-status');
+  const title = $('#class-title');
+  const reason = $('#class-reason');
+  const labels = $('#class-labels');
+  const saveButton = $('#btn-save-atlas');
+  const metrics = $('#metrics');
+  if (!pill || !metrics) return;
+
+  if (mode === 'network') {
+    const network = state.network;
+    const analysis = network.analysis;
+    const classification = network.classification;
+    if (!analysis || !classification) return;
+    pill.className = `status-pill ${classification.status.toLowerCase()}`;
+    pill.textContent = i18n.t(`classification.status.${classification.status}`);
+    title.textContent = i18n.t(classification.titleKey);
+    reason.textContent = i18n.t(classification.reasonKey);
+    labels.innerHTML = analysis.labels
+      .map((tag) => `<span class="tag">${esc(labelForTag(tag))}</span>`)
+      .join('');
+    saveButton.disabled = false;
+    saveButton.removeAttribute('title');
+
+    const rows = [
+      [i18n.t('metric.nodes'), esc(String(analysis.n))],
+      [i18n.t('metric.edges'), esc(String(network.engine.edges.length))],
+      [i18n.t('metric.branches'), esc(String(analysis.branches))],
+      [i18n.t('metric.merges'), esc(String(analysis.merges))],
+      [i18n.t('metric.paths'), esc(String(analysis.paths))],
+      [i18n.t('metric.cycle'), esc(yesNo(analysis.cycle))],
+      [i18n.t('metric.period'), esc(analysis.period ? String(analysis.period) : '—'), analysis.period ? 'tone-pos' : ''],
+      [i18n.t('metric.crossings'), esc(String(network.engine.crossings?.length ?? 0))],
+      [i18n.t('metric.sensitivity'), esc(formatNumber(analysis.sensitivity))],
+      [i18n.t('metric.score'), esc(formatNumber(analysis.score))],
+      [
+        i18n.t('metric.accumulated'),
+        esc(formatSigned(analysis.stateOut.at(-1) ?? 0)),
+        toneFor(analysis.stateOut.at(-1) ?? 0),
+      ],
+    ];
+    metrics.innerHTML = rows
+      .map(
+        ([label, value, tone]) =>
+          `<div class="metric"><dt>${esc(label)}</dt><dd class="${tone ?? ''}">${value}</dd></div>`,
+      )
+      .join('');
+  } else {
+    const v8d = state.v8d;
+    const engine = v8d.engine;
+    if (!engine) return;
+    const analysis = v8d.analysis ?? engine.analyze();
+    pill.className = 'status-pill neutral';
+    pill.textContent = '—';
+    title.textContent = i18n.t('classification.v8dTitle');
+    reason.textContent = i18n.t('classification.v8dReason');
+    labels.innerHTML = '';
+    saveButton.disabled = true;
+    saveButton.title = i18n.t('lab.saveAtlasDisabled');
+
+    const rows = [
+      [i18n.t('metric.chains'), esc(String(engine.params.chains))],
+      [i18n.t('metric.frames'), esc(String(engine.params.chains * engine.params.length))],
+      [i18n.t('metric.intersections'), esc(String(analysis.intersections))],
+      [i18n.t('metric.pairs'), esc(String(analysis.pairs))],
+      [i18n.t('metric.period'), esc(engine.cyclePeriod ? String(engine.cyclePeriod) : '—'), engine.cyclePeriod ? 'tone-pos' : ''],
+      [i18n.t('metric.cycleStart'), esc(engine.cycleStart === null ? '—' : String(engine.cycleStart))],
+      [i18n.t('metric.clusters'), esc(String(analysis.clusters.length))],
+      [i18n.t('metric.largestCluster'), esc(String(analysis.largestCluster))],
+      [i18n.t('metric.changed'), esc(String(analysis.changed))],
+    ];
+    metrics.innerHTML = rows
+      .map(
+        ([label, value, tone]) =>
+          `<div class="metric"><dt>${esc(label)}</dt><dd class="${tone ?? ''}">${value}</dd></div>`,
+      )
+      .join('');
+  }
+}
+
+function edgeChips(edges, node, direction) {
+  const filtered = edges
+    .map(([u, v, s], index) => ({ u, v, s, index }))
+    .filter((edge) => (direction === 'in' ? edge.v === node : edge.u === node));
+  if (!filtered.length) return `<span class="muted small">${esc(i18n.t('detail.edgeListEmpty'))}</span>`;
+  return filtered
+    .map((edge) => {
+      const sign = edge.s > 0 ? '+' : '−';
+      const label = direction === 'in' ? `${edge.u} → ${edge.v}` : `${edge.u} → ${edge.v}`;
+      return `<span class="edge-chip ${edge.s > 0 ? 'pos' : 'neg'} mono">${esc(label)} ${sign}ΔL</span>`;
+    })
+    .join('');
+}
+
+function renderSelection() {
+  const details = $('#node-details');
+  const kind = $('#selection-kind');
+  if (!details) return;
+
+  if (state.mode === 'network') {
+    const network = state.network;
+    const engine = network.engine;
+    const node = network.selectedNode;
+    if (!engine || node === null || node === undefined || node >= engine.n) {
+      kind.textContent = '';
+      details.innerHTML = `<p class="selection-empty">${esc(i18n.t('selection.empty'))}</p><p class="muted small">${esc(i18n.t('selection.networkHint'))}</p>`;
+      return;
+    }
+    const snapshot = effectiveNetworkSnapshot();
+    const delta = snapshot?.delta[node] ?? 0;
+    const accumulated = snapshot?.state[node] ?? 0;
+    const role = node === 0 ? 'input' : node === engine.n - 1 ? 'output' : 'internal';
+    const incomingData = engine.edges.filter(([, v]) => v === node);
+    const outgoingData = engine.edges.filter(([u]) => u === node);
+    const isMerge = incomingData.length > 1;
+    const isBranch = outgoingData.length > 1;
+    const inCycle = engine.cycleNodes?.has(node);
+
+    kind.textContent = i18n.t('selection.node');
+    details.innerHTML = `
+      <div class="selection-title">
+        <span class="node-badge">${role === 'input' ? 'IN' : role === 'output' ? 'OUT' : `n${node}`}</span>
+        <div>
+          <strong>${esc(i18n.t('tooltip.node', { node }))}</strong>
+          <span class="muted small">${esc(i18n.t('detail.role'))}: ${esc(i18n.t(`detail.${role}`))}</span>
+        </div>
+      </div>
+      <div class="detail-grid">
+        <div><span>${esc(i18n.t('detail.currentDelta'))}</span><strong class="${toneFor(delta)}">${esc(formatSigned(delta))}</strong></div>
+        <div><span>${esc(i18n.t('detail.accumulated'))}</span><strong>${esc(formatNumber(accumulated))}</strong></div>
+      </div>
+      <div class="detail-row"><span>${esc(i18n.t('detail.incoming'))}</span><div class="edge-list">${edgeChips(engine.edges, node, 'in')}</div></div>
+      <div class="detail-row"><span>${esc(i18n.t('detail.outgoing'))}</span><div class="edge-list">${edgeChips(engine.edges, node, 'out')}</div></div>
+      <div class="detail-flags">
+        <span class="flag ${isMerge ? 'on' : ''}">${esc(i18n.t('detail.merge'))}: ${esc(yesNo(isMerge))}</span>
+        <span class="flag ${isBranch ? 'on' : ''}">${esc(i18n.t('tooltip.branch'))}: ${esc(yesNo(isBranch))}</span>
+        <span class="flag ${inCycle ? 'on' : ''}">${esc(i18n.t('detail.cycle'))}: ${esc(yesNo(inCycle))}</span>
+      </div>`;
+    return;
+  }
+
+  const v8d = state.v8d;
+  const engine = v8d.engine;
+  const selection = v8d.selected;
+  if (!engine || !selection) {
+    kind.textContent = '';
+    details.innerHTML = `<p class="selection-empty">${esc(i18n.t('selection.empty'))}</p><p class="muted small">${esc(i18n.t('selection.v8dHint'))}</p>`;
+    return;
+  }
+  const snapshot = effectiveV8DSnapshot();
+  const { chain, segment } = selection;
+  const sign = snapshot?.signs?.[chain]?.[segment] ?? engine.signs[chain][segment];
+  const orientation = snapshot?.orientations?.[chain]?.[segment] ?? engine.orientations[chain][segment];
+  const position = snapshot?.positions?.[chain]?.[segment] ?? [0, 0, 0];
+  const next = snapshot?.positions?.[chain]?.[segment + 1] ?? null;
+  const matrix = V8D_FRAMES.orientations[orientation] ?? [];
+  const field = snapshot?.fields?.[chain]?.[segment] ?? null;
+  const fieldMagnitude = field ? Math.hypot(field[0], field[1], field[2]) : null;
+  const matrixRows = [0, 1, 2]
+    .map((row) => matrix.slice(row * 3, row * 3 + 3).map((value) => String(value).padStart(2, ' ')).join(' '))
+    .join('\n');
+
+  kind.textContent = i18n.t('selection.segment');
+  details.innerHTML = `
+    <div class="selection-title">
+      <span class="node-badge">C${chain}</span>
+      <div>
+        <strong>${esc(i18n.t('tooltip.segment', { chain, index: segment + 1 }))}</strong>
+        <span class="muted small">${esc(i18n.t('detail.role'))}: ${esc(i18n.t('detail.segment'))} ${segment + 1} / ${engine.params.length}</span>
+      </div>
+    </div>
+    <div class="detail-grid">
+      <div><span>${esc(i18n.t('detail.sign'))}</span><strong class="${sign > 0 ? 'tone-pos' : 'tone-neg'}">${sign > 0 ? '+1' : '−1'} · ${sign > 0 ? '+ΔL' : '−ΔL'}</strong></div>
+      <div><span>${esc(i18n.t('detail.orientation'))}</span><strong>#${orientation}</strong></div>
+      <div><span>${esc(i18n.t('detail.position'))}</span><strong class="mono">[${position.map((v) => esc(String(v))).join(', ')}]</strong></div>
+      <div><span>${esc(i18n.t('detail.next'))}</span><strong class="mono">${next ? `[${next.map((v) => esc(String(v))).join(', ')}]` : '—'}</strong></div>
+    </div>
+    <div class="detail-row"><span>${esc(i18n.t('detail.matrix'))} · ${esc(i18n.t('detail.field'))} |H| = ${fieldMagnitude === null ? '—' : esc(fieldMagnitude.toFixed(2))}</span><pre class="matrix mono">${esc(matrixRows)}</pre></div>`;
+}
+
+/* ================================================================== */
+/* Tooltips                                                            */
+/* ================================================================== */
+
+function hideTooltip() {
+  const tooltip = $('#lab-tooltip');
+  if (tooltip) tooltip.hidden = true;
+}
+
+function showTooltip(html, x, y) {
+  const tooltip = $('#lab-tooltip');
+  if (!tooltip) return;
+  const wrap = tooltip.parentElement;
+  tooltip.innerHTML = html;
+  tooltip.hidden = false;
+  const maxWidth = wrap.clientWidth;
+  const maxHeight = wrap.clientHeight;
+  const width = tooltip.offsetWidth;
+  const height = tooltip.offsetHeight;
+  let left = x + 18;
+  let top = y + 16;
+  if (left + width > maxWidth - 8) left = x - width - 16;
+  if (top + height > maxHeight - 8) top = y - height - 14;
+  tooltip.style.left = `${Math.max(8, left)}px`;
+  tooltip.style.top = `${Math.max(8, top)}px`;
+}
+
+function onGraphHover(hit) {
+  if (!hit) {
+    hideTooltip();
+    return;
+  }
+  const network = state.network;
+  const engine = network.engine;
+  if (!engine) return;
+  if (hit.type === 'node') {
+    const snapshot = effectiveNetworkSnapshot();
+    const node = hit.node;
+    const delta = snapshot?.delta[node] ?? 0;
+    const accumulated = snapshot?.state[node] ?? 0;
+    const role = hit.role;
+    const incoming = engine.edges.filter(([, v]) => v === node).length;
+    const outgoing = engine.edges.filter(([u]) => u === node).length;
+    const flags = [];
+    if (incoming > 1) flags.push(i18n.t('tooltip.merge'));
+    if (outgoing > 1) flags.push(i18n.t('tooltip.branch'));
+    if (engine.cycleNodes?.has(node)) flags.push(i18n.t('tooltip.cycle'));
+    showTooltip(
+      `<div class="tt-head"><strong>${esc(i18n.t('tooltip.node', { node }))}</strong><span>${esc(i18n.t(`detail.${role}`))}</span></div>
+       <div class="tt-row"><span>${esc(i18n.t('tooltip.nodeDelta'))}</span><strong class="${toneFor(delta)}">${esc(formatSigned(delta))}</strong></div>
+       <div class="tt-row"><span>${esc(i18n.t('tooltip.nodeL'))}</span><strong>${esc(formatNumber(accumulated))}</strong></div>
+       <div class="tt-row"><span>${esc(i18n.t('tooltip.nodeDegree'))}</span><strong>${incoming} / ${outgoing}</strong></div>
+       ${flags.length ? `<div class="tt-flags">${flags.map((f) => `<span>${esc(f)}</span>`).join('')}</div>` : ''}`,
+      hit.screen.x,
+      hit.screen.y,
+    );
+  } else if (hit.type === 'edge') {
+    showTooltip(
+      `<div class="tt-head"><strong>${esc(i18n.t('tooltip.edge', { u: hit.u, v: hit.v }))}</strong></div>
+       <div class="tt-row"><span>${esc(i18n.t('tooltip.edgeSign'))}</span><strong class="${hit.s > 0 ? 'tone-pos' : 'tone-neg'}">${hit.s > 0 ? '+ΔL' : '−ΔL'}</strong></div>`,
+      hit.screen.x,
+      hit.screen.y,
+    );
+  }
+}
+
+function onFrameHover(hit) {
+  if (!hit) {
+    hideTooltip();
+    return;
+  }
+  showTooltip(
+    `<div class="tt-head"><strong>${esc(i18n.t('tooltip.segment', { chain: hit.chain, index: hit.segment + 1 }))}</strong></div>
+     <div class="tt-row"><span>${esc(i18n.t('tooltip.sign'))}</span><strong class="${hit.sign > 0 ? 'tone-pos' : 'tone-neg'}">${hit.sign > 0 ? '+1' : '−1'}</strong></div>
+     <div class="tt-row"><span>${esc(i18n.t('tooltip.orientation'))}</span><strong>#${hit.orientation}</strong></div>
+     <div class="tt-row"><span>${esc(i18n.t('tooltip.position'))}</span><strong class="mono">[${hit.position.join(', ')}]</strong></div>`,
+    hit.screen.x,
+    hit.screen.y,
+  );
+}
+
+function onGraphSelect(info) {
+  const network = state.network;
+  if (!info || info.type !== 'node') {
+    network.selectedNode = null;
+    state.graphView.setSelectedNode(null);
+  } else {
+    network.selectedNode = info.node;
+    state.graphView.setSelectedNode(info.node);
+  }
+  renderSelection();
+}
+
+function onFrameSelect(info) {
+  const v8d = state.v8d;
+  if (!info) {
+    v8d.selected = null;
+    state.frameView.setSelected(null);
+  } else {
+    v8d.selected = { chain: info.chain, segment: info.segment };
+    state.frameView.setSelected(v8d.selected);
+  }
+  renderSelection();
+}
+
+/* ================================================================== */
+/* Export                                                              */
+/* ================================================================== */
+
+function buildExport() {
+  const exportedAt = new Date().toISOString();
+  const base = {
+    schema: 'emergent-structures-lab/export/1',
+    exportedAt,
+    language: i18n.lang,
+    mode: state.mode,
+    speed: state.speed,
+    currentStep: activeEngine()?.t ?? 0,
+    historyTruncated: false,
+  };
+
+  if (state.mode === 'network') {
+    const network = state.network;
+    const engine = network.engine;
+    const json = engine.toJSON();
+    const history = json.history;
+    const truncated = history.length > MAX_EXPORT_HISTORY;
+    if (truncated) json.history = history.slice(-MAX_EXPORT_HISTORY);
+    return {
+      ...base,
+      engine: ENGINE_ID,
+      algorithmSource: 'delta_l_emergence_lab.py (ΔL Emergence Lab v0.1)',
+      historyTruncated: truncated,
+      seed: engine.seed,
+      source: engine.source,
+      parameters: { nodes: engine.n, edges: engine.edges.length, impulse: engine.impulse },
+      representation: serializeEdges(engine.edges),
+      state: json,
+      classification: {
+        status: network.classification?.status,
+        id: network.classification?.id,
+        titleKey: network.classification?.titleKey,
+        reasonKey: network.classification?.reasonKey,
+        confidence: network.classification?.confidence,
+        labels: network.analysis?.labels,
+      },
+      analysis: {
+        deltaOut: network.analysis?.deltaOut,
+        stateOut: network.analysis?.stateOut,
+        period: network.analysis?.period,
+        cycle: network.analysis?.cycle,
+        branches: network.analysis?.branches,
+        merges: network.analysis?.merges,
+        paths: network.analysis?.paths,
+        sensitivity: network.analysis?.sensitivity,
+        score: network.analysis?.score,
+        crossings: engine.crossings?.length ?? 0,
+      },
+    };
+  }
+
+  const v8d = state.v8d;
+  const engine = v8d.engine;
+  const json = engine.toJSON();
+  const history = engine.history.map((snapshot) => ({
+    step: snapshot.step,
+    signs: snapshot.signs.map((row) => Array.from(row)),
+    orientations: snapshot.orientations.map((row) => Array.from(row)),
+    intersectionPoints: snapshot.intersectionPoints,
+    pairs: snapshot.pairs,
+    activeSegments: snapshot.activeSegments,
+  }));
+  const truncated = history.length > MAX_EXPORT_HISTORY;
+  const windowed = truncated ? history.slice(-MAX_EXPORT_HISTORY) : history;
+  return {
+    ...base,
+    engine: V8D_ENGINE_ID,
+    algorithmSource: 'delta_l_v8d_relational_lab_v10.py (v0.10)',
+    historyTruncated: truncated,
+    seed: v8d.seed,
+    parameters: {
+      chains: engine.params.chains,
+      length: engine.params.length,
+      wI: engine.params.wI,
+      chi: engine.params.chi,
+      eta: engine.params.eta,
+    },
+    state: {
+      ...json,
+      history: windowed,
+      signs: json.signs,
+      orientations: json.orientations,
+    },
+    measurements: engine.analyze(),
+    note: 'Relational frames are not classified into the network atlas in this build.',
+  };
+}
+
+function exportResults() {
+  if (!activeEngine()) return;
+  try {
+    const payload = buildExport();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-');
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `emergent-structures-${state.mode}-seed-${payload.seed}-${stamp}.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast(i18n.t('toast.exported'));
+  } catch (error) {
+    console.error('Export failed', error);
+    showToast(i18n.t('toast.exportFailed'));
+  }
+}
+
+/* ================================================================== */
+/* Save to atlas                                                       */
+/* ================================================================== */
+
+function saveCurrentStructure() {
+  if (state.mode !== 'network' || !state.network.engine) return;
+  const network = state.network;
+  const engine = network.engine;
+  const existing = [...Atlas.getCatalogEntries(), ...Atlas.readSavedEntries()];
+  if (existing.some((entry) => entry.canonical === network.analysis.canonical)) {
+    showToast(i18n.t('classification.duplicate'));
+    return;
+  }
+  const result = Atlas.saveEntry({
+    n: engine.n,
+    edges: engine.edges,
+    impulse: engine.impulse,
+    seed: engine.seed,
+    status: network.classification.status,
+    analysis: network.analysis,
+    classification: network.classification,
+    canonical: network.analysis.canonical,
+  });
+  if (result.saved) {
+    showToast(i18n.t('classification.saved', { id: result.entry.id }));
+    renderAtlas();
+  } else if (result.reason === 'duplicate') {
+    showToast(i18n.t('classification.duplicate'));
+  } else {
+    showToast(i18n.t('classification.saveFailed'));
+  }
+}
+
+/* ================================================================== */
+/* Atlas                                                               */
+/* ================================================================== */
+
+function collectAtlasEntries() {
+  const catalog = Atlas.getCatalogEntries();
+  const saved = Atlas.readSavedEntries();
+  const known = new Set([...catalog, ...saved].map((entry) => entry.canonical));
+  const scans = state.atlas.scanResults.filter((entry) => !known.has(entry.canonical));
+  return [...scans, ...saved, ...catalog];
+}
+
+function resolveAtlasEntry(id) {
+  return collectAtlasEntries().find((entry) => entry.id === id) ?? null;
+}
+
+function statusKey(status) {
+  return `classification.status.${status}`;
+}
+
+function statusPill(entry) {
+  const status = entry.status ?? 'UNCLASSIFIED';
+  return `<span class="status-pill ${status.toLowerCase()}">${esc(i18n.t(statusKey(status)))}</span>`;
+}
+
+function entrySearchText(entry) {
+  return [
+    entry.id,
+    entry.name?.en,
+    entry.name?.cs,
+    entry.operation?.en,
+    entry.operation?.cs,
+    entry.topology?.en,
+    entry.topology?.cs,
+    entry.canonical,
+    (entry.tags ?? []).join(' '),
+    entry.status,
+  ]
+    .join(' ')
+    .toLowerCase();
+}
+
+function renderAtlas() {
+  const grid = $('#atlas-grid');
+  const empty = $('#atlas-empty');
+  if (!grid) return;
+  const entries = collectAtlasEntries();
+  state.atlas.entries = entries;
+  state.atlas.compare = state.atlas.compare.filter((id) => entries.some((entry) => entry.id === id));
+
+  const filter = state.atlas.filter;
+  const query = state.atlas.search.trim().toLowerCase();
+  const filtered = entries.filter((entry) => {
+    if (filter !== 'all' && entry.status !== filter) return false;
+    if (query && !entrySearchText(entry).includes(query)) return false;
+    return true;
+  });
+
+  grid.innerHTML = '';
+  filtered.forEach((entry) => {
+    const selected = state.atlas.compare.includes(entry.id);
+    const sourceTag =
+      entry.source === 'scan'
+        ? i18n.t('atlas.sourceScan')
+        : entry.source === 'saved'
+          ? i18n.t('atlas.sourceSaved')
+          : i18n.t('atlas.sourceCatalog');
+    const article = document.createElement('article');
+    article.className = `atlas-card${selected ? ' is-selected' : ''}`;
+    article.dataset.id = entry.id;
+    article.innerHTML = `
+      <div class="card-top">
+        <span class="mono card-id">${esc(entry.id)}</span>
+        ${statusPill(entry)}
+      </div>
+      <div class="card-preview">${Atlas.previewSVG(entry, 300, 140)}</div>
+      <div class="card-body">
+        <h3 class="card-title">${esc(i18n.localize(entry.name))}</h3>
+        <p class="card-source mono">${esc(sourceTag)}</p>
+        <dl class="card-facts">
+          <div><dt>${esc(i18n.t('atlas.operation'))}</dt><dd>${esc(i18n.localize(entry.operation) || i18n.t('atlas.noOperation'))}</dd></div>
+          <div><dt>${esc(i18n.t('atlas.topology'))}</dt><dd>${esc(i18n.localize(entry.topology))}</dd></div>
+        </dl>
+        <div class="card-repr">
+          <span class="mono label">ΔL</span>
+          <code title="${esc(entry.canonical)}">${esc(entry.canonical.length > 58 ? `${entry.canonical.slice(0, 58)}…` : entry.canonical)}</code>
+        </div>
+        <div class="card-tags">
+          ${(entry.tags ?? [])
+            .slice(0, 4)
+            .map((tag) => `<span class="tag">${esc(labelForTag(tag))}</span>`)
+            .join('')}
+        </div>
+      </div>
+      <div class="card-actions">
+        <button type="button" class="btn btn-small btn-ghost" data-atlas-action="details">${esc(i18n.t('atlas.details'))}</button>
+        ${
+          entry.source === 'saved' || entry.source === 'scan'
+            ? `<button type="button" class="btn btn-small btn-primary" data-atlas-action="load">${esc(i18n.t('atlas.loadShort'))}</button>`
+            : ''
+        }
+        <button type="button" class="btn btn-small ${selected ? 'btn-primary' : 'btn-ghost'}" data-atlas-action="compare">${esc(i18n.t(selected ? 'atlas.remove' : 'atlas.compare'))}</button>
+        ${
+          entry.source === 'saved'
+            ? `<button type="button" class="mini-btn danger" data-atlas-action="delete" title="${esc(i18n.t('atlas.deleteTitle'))}" aria-label="${esc(i18n.t('atlas.deleteTitle'))}">×</button>`
+            : ''
+        }
+      </div>`;
+    grid.appendChild(article);
+  });
+
+  empty.hidden = filtered.length > 0;
+  renderCompare();
+}
+
+function toggleCompare(id) {
+  const current = state.atlas.compare;
+  if (current.includes(id)) {
+    state.atlas.compare = current.filter((item) => item !== id);
+  } else if (current.length >= 2) {
+    showToast(i18n.t('atlas.compareLimit'));
+    return;
+  } else {
+    state.atlas.compare = [...current, id];
+  }
+  renderAtlas();
+}
+
+function sequenceChips(values, limit = 24) {
+  return values
+    .slice(0, limit)
+    .map((value) => {
+      const text = formatSigned(value);
+      return `<span class="seq-chip ${toneFor(value)}" title="${esc(text)}">${esc(formatNumber(value))}</span>`;
+    })
+    .join('');
+}
+
+function renderCompare() {
+  const drawer = $('#compare-drawer');
+  const body = $('#compare-body');
+  if (!drawer || !body) return;
+  const entries = state.atlas.compare
+    .map((id) => resolveAtlasEntry(id))
+    .filter(Boolean);
+  if (entries.length === 0) {
+    drawer.hidden = true;
+    body.innerHTML = '';
+    return;
+  }
+  drawer.hidden = false;
+
+  if (entries.length === 1) {
+    const entry = entries[0];
+    body.innerHTML = `
+      <p class="compare-hint">${esc(i18n.t('atlas.compareHint'))}</p>
+      <div class="compare-pick">
+        <span class="mono">${esc(entry.id)}</span>
+        <strong>${esc(i18n.localize(entry.name))}</strong>
+        ${statusPill(entry)}
+        <button type="button" class="text-btn" data-compare-action="remove" data-id="${esc(entry.id)}">${esc(i18n.t('atlas.remove'))}</button>
+      </div>`;
+    return;
+  }
+
+  const [a, b] = entries;
+  const result = Atlas.compareEntries(a, b);
+  const verdictKey = `atlas.verdict.${result.verdict}`;
+  const percent = (value) => `${Math.round(clamp(value, 0, 1) * 100)}%`;
+  const side = (entry, label) => `
+    <div class="compare-side">
+      <div class="compare-side-head">
+        <span class="mono compare-label">${label} · ${esc(entry.id)}</span>
+        ${statusPill(entry)}
+      </div>
+      <h3>${esc(i18n.localize(entry.name))}</h3>
+      <p class="compare-op">${esc(i18n.t('atlas.operation'))}: ${esc(i18n.localize(entry.operation) || i18n.t('atlas.noOperation'))}</p>
+      <p class="muted small">${esc(i18n.localize(entry.topology))}</p>
+      <div class="seq-label mono">${esc(i18n.t('atlas.behaviorSequenceShort'))}</div>
+      <div class="sequence">${sequenceChips(Atlas.behaviorVector(entry, 12), 12)}</div>
+      <div class="compare-stats mono">
+        <span>${esc(i18n.t('metric.nodes'))}: ${entry.n}</span>
+        <span>${esc(i18n.t('metric.edges'))}: ${entry.edges.length}</span>
+        <span>${esc(i18n.t('metric.period'))}: ${entry.analysis.period || '—'}</span>
+      </div>
+      <button type="button" class="btn btn-small btn-ghost" data-compare-action="load" data-id="${esc(entry.id)}">${esc(i18n.t('atlas.loadLab'))}</button>
+    </div>`;
+
+  body.innerHTML = `
+    <p class="compare-instructions muted small">${esc(i18n.t('atlas.compareInstructions'))}</p>
+    <div class="compare-pair">
+      ${side(a, 'A')}
+      <div class="compare-vs mono" aria-hidden="true">VS</div>
+      ${side(b, 'B')}
+    </div>
+    <div class="compare-verdict verdict-${result.verdict}">
+      <span class="mono">${esc(i18n.t('atlas.verdictLabel'))}</span>
+      <strong>${esc(i18n.t(verdictKey))}</strong>
+    </div>
+    <div class="compare-meters">
+      <div class="meter-row">
+        <span>${esc(i18n.t('atlas.behavioralSimilarity'))}</span>
+        <div class="meter"><i style="width:${percent(result.behavioral)}"></i></div>
+        <strong class="mono">${percent(result.behavioral)}</strong>
+      </div>
+      <div class="meter-row">
+        <span>${esc(i18n.t('atlas.structuralOverlap'))}</span>
+        <div class="meter"><i style="width:${percent(result.structural)}"></i></div>
+        <strong class="mono">${percent(result.structural)}</strong>
+      </div>
+      <div class="meter-flags">
+        <span>${esc(i18n.t('atlas.samePeriod'))}: <strong>${esc(yesNo(result.samePeriod))}</strong></span>
+        <span>${esc(i18n.t('atlas.sameStatus'))}: <strong>${esc(yesNo(result.sameStatus))}</strong></span>
+      </div>
+    </div>`;
+}
+
+function atlasModalHTML(entry) {
+  const status = entry.status ?? 'UNCLASSIFIED';
+  const sourceText =
+    entry.source === 'scan'
+      ? i18n.t('atlas.sourceScan')
+      : entry.source === 'saved'
+        ? i18n.t('atlas.sourceSaved')
+        : i18n.t('atlas.sourceCatalog');
+  const selected = state.atlas.compare.includes(entry.id);
+  const tags = (entry.tags ?? [])
+    .map((tag) => `<span class="tag">${esc(labelForTag(tag))}</span>`)
+    .join('');
+  return `
+    <div class="modal-head">
+      <div class="modal-topline">
+        <span class="mono modal-id">${esc(entry.id)}</span>
+        ${statusPill(entry)}
+      </div>
+      <h2 id="modal-title">${esc(i18n.localize(entry.name))}</h2>
+      <p class="muted">${esc(sourceText)} · ${esc(i18n.localize(entry.operation) || i18n.t('atlas.noOperation'))}</p>
+    </div>
+    <div class="modal-preview">${Atlas.previewSVG(entry, 720, 260)}</div>
+    <div class="modal-grid">
+      <section>
+        <h4>${esc(i18n.t('atlas.topology'))}</h4>
+        <p>${esc(i18n.localize(entry.topology))}</p>
+        <h4>${esc(i18n.t('atlas.behavior'))}</h4>
+        <p>${esc(i18n.localize(entry.behavior))}</p>
+        <h4>${esc(i18n.t('atlas.representation'))}</h4>
+        <code class="repr-block">${esc(entry.canonical)}</code>
+        <dl class="modal-facts">
+          <div><dt>${esc(i18n.t('atlas.id'))}</dt><dd class="mono">${esc(entry.id)}</dd></div>
+          <div><dt>${esc(i18n.t('atlas.operation'))}</dt><dd>${esc(i18n.localize(entry.operation) || i18n.t('atlas.noOperation'))}</dd></div>
+          <div><dt>${esc(i18n.t('atlas.requiredImpulse'))}</dt><dd>+${entry.impulse ?? 1}</dd></div>
+          <div><dt>${esc(i18n.t('atlas.seed'))}</dt><dd class="mono">${esc(entry.seed ?? '—')}</dd></div>
+          <div><dt>${esc(i18n.t('atlas.source'))}</dt><dd>${esc(sourceText)}</dd></div>
+          <div><dt>${esc(i18n.t('atlas.status'))}</dt><dd>${esc(i18n.t(statusKey(status)))}</dd></div>
+        </dl>
+        <div class="tags">${tags}</div>
+      </section>
+      <section>
+        <h4>${esc(i18n.t('atlas.behaviorSequence'))}</h4>
+        <div class="sequence">${sequenceChips(entry.analysis.deltaOut, 24)}</div>
+        <h4>${esc(i18n.t('atlas.accumulatedSequence'))}</h4>
+        <div class="sequence">${sequenceChips(entry.analysis.stateOut, 24)}</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary btn-small" data-modal-action="load">${esc(i18n.t('atlas.loadLab'))}</button>
+          <button type="button" class="btn btn-small btn-ghost" data-modal-action="compare">${esc(i18n.t(selected ? 'atlas.remove' : 'atlas.compare'))}</button>
+          ${
+            entry.source === 'saved'
+              ? `<button type="button" class="text-btn danger" data-modal-action="delete">${esc(i18n.t('atlas.delete'))}</button>`
+              : ''
+          }
+        </div>
+      </section>
+    </div>`;
+}
+
+function openAtlasModal(entry) {
+  if (!entry) return;
+  state.atlas.modalEntry = entry;
+  const modal = $('#atlas-modal');
+  $('#modal-body').innerHTML = atlasModalHTML(entry);
+  modal.hidden = false;
+  document.body.classList.add('modal-open');
+  setTimeout(() => modal.querySelector('.modal-close')?.focus(), 20);
+}
+
+function closeAtlasModal() {
+  const modal = $('#atlas-modal');
+  if (!modal || modal.hidden) return;
+  modal.hidden = true;
+  document.body.classList.remove('modal-open');
+  state.atlas.modalEntry = null;
+  $('#modal-body').innerHTML = '';
+}
+
+function loadEntryInLab(entry) {
+  if (!entry) return;
+  closeAtlasModal();
+  state.mode = 'network';
+  const controls = readControls();
+  state.network.seed = normalizeSeed(entry.seed ?? state.network.seed, state.network.seed);
+  state.network.n = clampInt(entry.n, 3, 8);
+  state.network.m = clampInt(entry.edges.length, 2, 12);
+  state.network.customEdges = { n: entry.n, edges: entry.edges.map((edge) => edge.slice()) };
+  state.network.impulse = entry.impulse ?? 1;
+  $('#seed').value = state.network.seed;
+  $('#custom-edges').value = serializeEdges(entry.edges);
+  initNetworkFromParams({
+    seed: state.network.seed,
+    n: controls.n,
+    m: controls.m,
+    impulse: entry.impulse ?? 1,
+    customEdges: { n: entry.n, edges: entry.edges },
+  }, { updateUrl: true });
+  state.network.n = clampInt(entry.n, 3, 8);
+  state.network.m = clampInt(entry.edges.length, 2, 12);
+  applyModeUI();
+  syncControlsToMode();
+  updateHash();
+  renderAll();
+  setStructureFeedback(i18n.t('structure.ok', { n: entry.n, m: entry.edges.length }));
+  showToast(i18n.t('toast.loaded'));
+  document.getElementById('lab')?.scrollIntoView({
+    behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    block: 'start',
+  });
+}
+
+function deleteSaved(id) {
+  const entry = resolveAtlasEntry(id);
+  if (!entry) return;
+  Atlas.deleteSavedEntry(id);
+  state.atlas.compare = state.atlas.compare.filter((item) => item !== id);
+  if (state.atlas.modalEntry?.id === id) closeAtlasModal();
+  renderAtlas();
+  showToast(i18n.t('toast.removed'));
+}
+
+function setupAtlas() {
+  renderAtlas();
+
+  $('#atlas-grid')?.addEventListener('click', (event) => {
+    const card = event.target.closest('.atlas-card');
+    if (!card) return;
+    const entry = resolveAtlasEntry(card.dataset.id);
+    if (!entry) return;
+    const button = event.target.closest('[data-atlas-action]');
+    if (!button) return;
+    const action = button.dataset.atlasAction;
+    if (action === 'details') openAtlasModal(entry);
+    else if (action === 'load') loadEntryInLab(entry);
+    else if (action === 'compare') toggleCompare(entry.id);
+    else if (action === 'delete') deleteSaved(entry.id);
+  });
+
+  $('#compare-body')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-compare-action]');
+    if (!button) return;
+    const id = button.dataset.id;
+    const entry = resolveAtlasEntry(id);
+    if (!entry) return;
+    if (button.dataset.compareAction === 'load') loadEntryInLab(entry);
+    else if (button.dataset.compareAction === 'remove') toggleCompare(id);
+  });
+
+  $('#btn-close-compare')?.addEventListener('click', () => {
+    state.atlas.compare = [];
+    renderAtlas();
+  });
+
+  $$('[data-filter]').forEach((button) => {
+    button.addEventListener('click', () => {
+      state.atlas.filter = button.dataset.filter;
+      $$('[data-filter]').forEach((chip) => chip.classList.toggle('is-active', chip === button));
+      renderAtlas();
+    });
+  });
+
+  $('#atlas-search')?.addEventListener('input', (event) => {
+    state.atlas.search = event.target.value;
+    renderAtlas();
+  });
+
+  $('#btn-scan')?.addEventListener('click', runAutoScan);
+  $('#btn-save-atlas')?.addEventListener('click', saveCurrentStructure);
+
+  const modal = $('#atlas-modal');
+  modal?.addEventListener('click', (event) => {
+    if (event.target.closest('[data-close-modal]')) {
+      closeAtlasModal();
+      return;
+    }
+    const actionButton = event.target.closest('[data-modal-action]');
+    if (!actionButton || !state.atlas.modalEntry) return;
+    const entry = resolveAtlasEntry(state.atlas.modalEntry.id);
+    if (!entry) return;
+    const action = actionButton.dataset.modalAction;
+    if (action === 'load') loadEntryInLab(entry);
+    else if (action === 'compare') {
+      toggleCompare(entry.id);
+      closeAtlasModal();
+    } else if (action === 'delete') deleteSaved(entry.id);
+  });
+}
+
+/* ================================================================== */
+/* Auto-scan (Web Worker)                                              */
+/* ================================================================== */
+
+function refreshScanStatus() {
+  const status = $('#scan-status');
+  const text = $('#scan-status-text');
+  if (!status || !text) return;
+  if (state.atlas.scanBusy) {
+    status.hidden = false;
+    text.textContent = i18n.t('atlas.scanning', { done: state.atlas.scanProgress });
+  } else if (state.atlas.scanText) {
+    status.hidden = false;
+    text.textContent = state.atlas.scanText;
+  } else {
+    status.hidden = true;
+  }
+}
+
+function runAutoScan() {
+  if (state.atlas.scanBusy) return;
+  const button = $('#btn-scan');
+  let worker;
+  try {
+    worker = new Worker(new URL('./js/worker/analysis-worker.js', import.meta.url), {
+      type: 'module',
+    });
+  } catch (error) {
+    console.error('Worker unavailable', error);
+    showToast(i18n.t('toast.scanFailed'));
+    return;
+  }
+  scanWorker = worker;
+  scanGeneration += 1;
+  state.atlas.scanBusy = true;
+  state.atlas.scanProgress = 0;
+  state.atlas.scanText = '';
+  button?.classList.add('is-busy');
+  if (button) button.disabled = true;
+  refreshScanStatus();
+
+  const baseSeed = (normalizeSeed(state.network.seed) + scanGeneration * 7919) >>> 0;
+
+  worker.onmessage = (event) => {
+    const message = event.data ?? {};
+    if (message.type === 'progress') {
+      state.atlas.scanProgress = message.done;
+      refreshScanStatus();
+    } else if (message.type === 'done') {
+      state.atlas.scanResults = (message.results ?? []).map((result) =>
+        Atlas.makeEntryFromGraph({
+          n: result.n,
+          edges: result.edges,
+          seed: result.seed,
+          status: 'CANDIDATE',
+          source: 'scan',
+        }),
+      );
+      state.atlas.scanBusy = false;
+      state.atlas.scanProgress = 100;
+      state.atlas.scanText = i18n.t('atlas.scanResult', { count: message.kept });
+      finishScan(worker, button);
+      renderAtlas();
+      refreshScanStatus();
+      showToast(i18n.t('toast.scanDone', { scanned: message.scanned, kept: message.kept }));
+    } else if (message.type === 'error') {
+      finishScan(worker, button);
+      showToast(i18n.t('toast.scanFailed'));
+    }
+  };
+  worker.onerror = (event) => {
+    console.error('Scan worker error', event);
+    finishScan(worker, button);
+    showToast(i18n.t('toast.scanFailed'));
+  };
+  worker.postMessage({ type: 'scan', seed: baseSeed, count: SCAN_COUNT });
+}
+
+function finishScan(worker, button) {
+  try {
+    worker.terminate();
+  } catch {
+    /* already terminated */
+  }
+  if (scanWorker === worker) scanWorker = null;
+  state.atlas.scanBusy = false;
+  button?.classList.remove('is-busy');
+  if (button) button.disabled = false;
+  refreshScanStatus();
+}
+
+/* ================================================================== */
+/* Discussion (giscus)                                                 */
+/* ================================================================== */
+
+function giscusConfigured() {
+  return (
+    typeof GISCUS_CONFIG.repo === 'string' &&
+    GISCUS_CONFIG.repo.includes('/') &&
+    !/YOUR_|example/i.test(GISCUS_CONFIG.repo) &&
+    Boolean(GISCUS_CONFIG.repoId) &&
+    Boolean(GISCUS_CONFIG.categoryId)
+  );
+}
+
+function updateGiscus(reload = false) {
+  const container = $('#giscus-container');
+  const placeholder = $('#giscus-placeholder');
+  if (!container || !placeholder) return;
+  const configured = giscusConfigured();
+  placeholder.hidden = configured;
+  if (!configured) {
+    container.innerHTML = '';
+    if (reload) i18n.apply(placeholder);
+    return;
+  }
+  if (container.dataset.loaded === 'true' && !reload) return;
+  container.innerHTML = '';
+  container.dataset.loaded = 'true';
+
+  const script = document.createElement('script');
+  script.src = 'https://giscus.app/client.js';
+  script.async = true;
+  script.crossOrigin = 'anonymous';
+  script.setAttribute('data-repo', GISCUS_CONFIG.repo);
+  script.setAttribute('data-repo-id', GISCUS_CONFIG.repoId);
+  script.setAttribute('data-category', GISCUS_CONFIG.category);
+  script.setAttribute('data-category-id', GISCUS_CONFIG.categoryId);
+  script.setAttribute('data-mapping', GISCUS_CONFIG.mapping);
+  script.setAttribute('data-strict', GISCUS_CONFIG.strict);
+  script.setAttribute('data-reactions-enabled', GISCUS_CONFIG.reactionsEnabled);
+  script.setAttribute('data-emit-metadata', '0');
+  script.setAttribute('data-input-position', GISCUS_CONFIG.inputPosition);
+  script.setAttribute('data-theme', GISCUS_CONFIG.theme);
+  script.setAttribute('data-lang', i18n.lang === 'cs' ? 'cs' : 'en');
+  script.setAttribute('data-loading', 'lazy');
+  container.appendChild(script);
+
+  const link = $('#discussions-link');
+  if (link) {
+    link.href = `https://github.com/${GISCUS_CONFIG.repo}/discussions`;
+    link.target = '_blank';
+    link.rel = 'noopener';
+  }
+}
+
+function setupDiscussion() {
+  updateGiscus(false);
+}
+
+/* ================================================================== */
+/* Event wiring                                                        */
+/* ================================================================== */
+
+function setupLab() {
+  state.graphView = new GraphView({
+    canvas: $('#lab-graph-canvas'),
+    interactive: true,
+    onSelect: onGraphSelect,
+    onHover: onGraphHover,
+  });
+  state.frameView = new FrameView({
+    canvas: $('#lab-frame-canvas'),
+    interactive: true,
+    onSelect: onFrameSelect,
+    onHover: onFrameHover,
+  });
+
+  // Transport
+  $('#btn-play').addEventListener('click', () => {
+    if (state.preview !== null) exitPreview(true);
+    setRunning(!state.running);
+  });
+  $('#btn-step').addEventListener('click', manualStep);
+  $('#btn-reset').addEventListener('click', () => resetExperiment());
+  $('#btn-random').addEventListener('click', randomizeExperiment);
+  $('#btn-live').addEventListener('click', () => {
+    exitPreview(true);
+    showToast(i18n.t('toast.previewStopped') ?? '');
+  });
+
+  // Speed
+  $('#speed').addEventListener('input', (event) => {
+    const value = clamp(Number(event.target.value) || 4, 0.5, 16);
+    state.speed = value;
+    $('#speed-value').textContent = `${value.toFixed(1)}×`;
+  });
+
+  // Live range readouts
+  const ranges = [
+    ['#param-nodes', '#nodes-value'],
+    ['#param-edges', '#edges-value'],
+    ['#param-chains', '#chains-value'],
+    ['#param-length', '#length-value'],
+  ];
+  ranges.forEach(([input, output]) => {
+    $(input)?.addEventListener('input', () => {
+      $(output).textContent = $(input).value;
+    });
+  });
+
+  // Mode switch
+  $$('[data-mode]').forEach((button) => {
+    button.addEventListener('click', () => setMode(button.dataset.mode));
+  });
+
+  // Params form
+  $('#params-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    applyParamsFromControls();
+  });
+  $('#btn-apply-seed').addEventListener('click', () => applyParamsFromControls());
+  $('#btn-apply-structure').addEventListener('click', applyCustomStructure);
+  $('#custom-edges').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      applyCustomStructure();
+    }
+  });
+
+  // Export / share
+  $('#btn-copy-link').addEventListener('click', copyShareLink);
+  ['#btn-export', '#btn-export-inspector', '#btn-export-2'].forEach((selector) => {
+    $(selector)?.addEventListener('click', exportResults);
+  });
+
+  // Canvas tools
+  $('#btn-zoom-in').addEventListener('click', () => {
+    if (state.mode === 'network') state.graphView.zoomBy(1.25);
+    else state.frameView.zoomBy(1.25);
+  });
+  $('#btn-zoom-out').addEventListener('click', () => {
+    if (state.mode === 'network') state.graphView.zoomBy(0.8);
+    else state.frameView.zoomBy(0.8);
+  });
+  $('#btn-fit').addEventListener('click', () => {
+    if (state.mode === 'network') state.graphView.fit();
+    else state.frameView.fit();
+  });
+  $('#btn-view-reset').addEventListener('click', () => {
+    state.frameView.resetView();
+  });
+
+  // Keyboard: SPACE steps the simulation unless the user is typing.
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      if (!$('#atlas-modal').hidden) closeAtlasModal();
+      return;
+    }
+    if (event.code !== 'Space') return;
+    if (event.repeat) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target;
+    if (target instanceof Element) {
+      if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
+    }
+    event.preventDefault();
+    manualStep();
+  });
+
+  // Initial state from controls + optional reproducible hash.
+  const controls = readControls();
+  state.speed = controls.speed;
+  state.network.n = controls.n;
+  state.network.m = controls.m;
+  state.network.seed = controls.seed;
+  state.v8d.chains = controls.chains;
+  state.v8d.length = controls.length;
+  state.v8d.wI = controls.wI;
+  state.v8d.chi = controls.chi;
+  state.v8d.eta = controls.eta;
+  state.v8d.seed = controls.seed;
+
+  const hash = parseHashParams();
+  let hashCustom = null;
+  if (hash) {
+    const hashMode = hash.get('mode');
+    if (hashMode === 'network' || hashMode === 'v8d') state.mode = hashMode;
+    if (hash.has('speed')) {
+      const speed = clamp(Number(hash.get('speed')) || 4, 0.5, 16);
+      state.speed = speed;
+      $('#speed').value = String(speed);
+    }
+    if (hash.has('seed')) {
+      const seed = normalizeSeed(hash.get('seed'), 20260826);
+      $('#seed').value = String(seed);
+    }
+    const numberFromHash = (key, selector, min, max) => {
+      if (!hash.has(key)) return;
+      const value = clampInt(hash.get(key), min, max);
+      $(selector).value = String(value);
+    };
+    numberFromHash('n', '#param-nodes', 3, 8);
+    numberFromHash('m', '#param-edges', 2, 12);
+    numberFromHash('c', '#param-chains', 3, 6);
+    numberFromHash('len', '#param-length', 6, 12);
+    if (hash.has('wI')) $('#param-wi').value = String([-1, 0, 1, 2].includes(Number(hash.get('wI'))) ? Number(hash.get('wI')) : 1);
+    if (hash.has('chi')) $('#param-chi').value = String([-1, 0, 1].includes(Number(hash.get('chi'))) ? Number(hash.get('chi')) : 0);
+    if (hash.has('eta')) $('#param-eta').checked = hash.get('eta') !== '0';
+    if (hash.has('custom')) {
+      try {
+        hashCustom = parseEdgeDSL(hash.get('custom'));
+        $('#custom-edges').value = serializeEdges(hashCustom.edges);
+      } catch {
+        hashCustom = null;
+      }
+    }
+  }
+  syncRangeOutputs();
+
+  if (state.mode === 'v8d') {
+    initV8D({
+      seed: normalizeSeed($('#seed').value, 20260826),
+      chains: clampInt($('#param-chains').value, 3, 6),
+      length: clampInt($('#param-length').value, 6, 12),
+      wI: Number($('#param-wi').value),
+      chi: Number($('#param-chi').value),
+      eta: $('#param-eta').checked ? 1 : 0,
+    });
+    syncControlsToMode();
+  } else {
+    const n = clampInt($('#param-nodes').value, 3, 8);
+    const m = clampInt($('#param-edges').value, 2, 12);
+    initNetworkFromParams({
+      seed: normalizeSeed($('#seed').value, 20260826),
+      n,
+      m,
+      impulse: 1,
+      customEdges: hashCustom,
+    });
+    if (!hashCustom) {
+      state.network.n = n;
+      state.network.m = m;
+    }
+    syncControlsToMode();
+  }
+
+  applyModeUI();
+  updatePlayButton();
+  renderAll();
+}
+
+/* ================================================================== */
+/* Simulation loop                                                     */
+/* ================================================================== */
+
+function startSimulationLoop() {
+  let last = performance.now();
+  const tick = (now) => {
+    const deltaMs = Math.min(120, Math.max(0, now - last));
+    last = now;
+    if (state.running) {
+      state.accumulator = (state.accumulator ?? 0) + (deltaMs * state.speed) / 1000;
+      let guard = 0;
+      while (state.accumulator >= 1 && guard < 24) {
+        doStep();
+        state.accumulator -= 1;
+        guard++;
+      }
+      if (state.accumulator > 4) state.accumulator = 0;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+/* ================================================================== */
+/* Boot                                                                */
+/* ================================================================== */
+
+function boot() {
+  i18n.init();
+  setupNavigation();
+  setupHero();
+  setupLab();
+  setupAtlas();
+  setupDiscussion();
+  setupReveal();
+  i18n.onChange(handleLanguageChange);
+  startSimulationLoop();
+}
+
+boot();

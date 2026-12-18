@@ -1,2 +1,239 @@
-# Emergent-Web
-The Emergent Website is a new website where mathematical operations will emerge.
+# Emergent Structures Lab
+
+Statická webová laboratoř a atlas struktur pro výzkum emergence z elementárních změn **+ΔL / −ΔL**. Projekt je čistě klientský (HTML + CSS + JavaScript ES modules, bez serveru, bez placených API a bez build kroku) a připravený k nasazení na GitHub Pages.
+
+- Repozitář: <https://github.com/ShadyDowns/Emergent-Web>
+- Živá verze (po zapnutí GitHub Pages): <https://shadydowns.github.io/Emergent-Web/>
+
+> **Výzkumná opatrnost.** Nejde o důkaz nové fyziky ani nové matematické operace. Oba simulační režimy jsou deterministické porty dodaných referenčních Python skriptů. Klasifikace `KNOWN / CANDIDATE / UNCLASSIFIED` vypovídá pouze o shodě s katalogem v tomto repozitáři.
+
+---
+
+## Rychlý start
+
+Aplikace používá ES moduly a Web Worker, proto ji **nelze spolehlivě otevřít přes `file://`**. Spusťte jednoduchý statický server v kořeni projektu:
+
+```powershell
+# varianta 1 — Python
+python -m http.server 4173
+
+# varianta 2 — přes npm skript
+npm run serve
+```
+
+Poté otevřete <http://localhost:4173>.
+
+Produkční build není potřeba — kořen složky je zároveň statickým webem.
+
+---
+
+## Nasazení na GitHub Pages
+
+Webový repozitář je již založený (`ShadyDowns/Emergent-Web`, branch `main`). Stačí:
+
+1. Na GitHubu otevřít **Settings → Pages**.
+2. Jako **Source** zvolit **Deploy from a branch**, branch `main` a složku `/ (root)`.
+3. Po chvíli bude web dostupný na <https://shadydowns.github.io/Emergent-Web/>.
+4. Cesty v projektu jsou relativní, takže aplikace funguje jak v kořeni domény, tak v podadresáři projektu.
+
+> Poznámka: Původní výzkumné podklady (`Reference/`) nejsou součástí tohoto webového repozitáře. Aplikace je při běhu nepotřebuje; jejich jména jsou uvedena níže jako provenience portu.
+
+---
+
+## Co aplikace umí
+
+### Laboratoř (`#lab`)
+
+- **START / PAUSE / STEP / RESET / RANDOM** a rychlost 0,5–16 kroků za sekundu.
+- Klávesa **Space** provede jeden elementární krok (mimo textová pole, checkboxy a selecty).
+- **Dva režimy mechanismu:**
+  - **ΔL Network v0.1** — orientovaná síť uzlů a hran se znaménkem `+1 / −1`, vstupní impulz na uzlu 0, výstup na posledním uzlu.
+  - **V8D Frames v0.10** — relační model 3–6 řetězců na diskrétní mřížce, 24 orientací lokálního rámce, 6 polarit a pole `H`.
+- **Vlastní počáteční struktura** zadaná DSL zápisem, např. `0>1:+; 1>2:-; 2>1:+`. Uzel 0 je vstup, nejvyšší index výstup. Chyby jsou hlášeny srozumitelně (prázdný vstup, nečitelný token, nedosažitelný výstup, rozsah uzlů).
+- **Parametry běhu** (uzly, hrany, řetězce, délka, `wI`, `χ`, `η`, seed) a jejich okamžité použití.
+- **Interaktivní plátno:** pan, zoom, pinch, výběr uzlu / segmentu řetězce, hover tooltip, dvojklik = přizpůsobení. V režimu V8D navíc rotace tažením a `Shift+tažením` posun.
+- **Historie kroků:** kliknutím na krok se zobrazí historický snímek (náhled) včetně varovného banneru; tlačítko **Back to live** vrátí živý běh. Reset obnoví přesný počáteční stav.
+- **Inspektor:** klasifikace s odůvodněním a štítky, měření (větvení, slučování, cesty, cyklus, perioda, citlivost, skóre…), detail vybraného uzlu/segmentu a tlačítka pro uložení do atlasu a export.
+- **Export JSON** a **kopírování reprodukovatelného odkazu** (parametry jsou v hash `#lab?...`).
+- **Uložení struktury do atlasu** (pouze režim ΔL Network) do `localStorage` pod klíčem `esl.atlas.saved.v1`.
+
+### Atlas (`#atlas`)
+
+- 13 statických položek katalogu `DL-NET-0001` … `DL-NET-0013`: 8 ověřených motivů `KNOWN`, 3 `CANDIDATE`, 2 `UNCLASSIFIED`.
+- Chování každé položky se **počítá živě** z matematického jádra, nikoli opisem z tabulky.
+- Filtry podle stavu, fulltextové hledání (ID, název, hrany, štítky).
+- **Detail** v modálním okně: topologie, chování vstup→výstup, ΔL reprezentace, prvních 24 kroků výstupu a kumulovaného `L`, zdroj, seed.
+- **Porovnání dvou struktur** (`Compare`): behaviorální podobnost, překryv hran, shoda periody a stavu, verdikt. Porovnává se vždy topologie **i** funkční chování.
+- **Načtení do laboratoře** (`Load`), mazání uložených položek.
+- **AUTO-SCAN** spouští těžké skenování v **Web Workeru** (`js/worker/analysis-worker.js`): deterministicky generuje stovky kandidátních grafů, deduplikuje je podle kanonické reprezentace a vrací nejzajímavější `CANDIDATE` grafy. Worker importuje pouze čisté matematické jádro, takže neblokuje UI.
+
+### Dokumentace (`#docs`)
+
+8 článků srozumitelných i ne-matematikům: princip ΔL, elementární přírůstek/úbytek, skládání řetězců, vznik struktur, větvení/slučování/průniky, rekurzivní skládání a lokální rámce V8D, rozpoznávání operací, otevřené otázky. Na konci je blok o zdrojích, verzích a omezeních.
+
+### Diskuze (`#discussion`)
+
+- Veřejné komentáře přes **giscus** (GitHub Discussions) — zdarma, bez serveru.
+- Dokud nejsou vyplněná ID repozitáře, zobrazuje se srozumitelný placeholder s návodem.
+- Panel giscus i placeholder výslovně uvádějí, že **čtení a přidávání komentářů vyžaduje přihlášení účtem GitHub**.
+
+### Jazyky
+
+- Výchozí je **angličtina**, přepínačem v hlavičce lze přepnout do **češtiny**.
+- Volba se pamatuje v `localStorage` (`esl.lang.v1`).
+- Slovníky jsou v `locales/en.js` a `locales/cs.js`, překlad se aplikuje přes atributy `data-i18n`, `data-i18n-html` a `data-i18n-placeholder`.
+
+---
+
+## Nastavení giscus (veřejná diskuze)
+
+1. V nastavení repozitáře zapněte **Discussions**.
+2. Nainstalujte aplikaci **giscus** na <https://github.com/apps/giscus> a udělte jí přístup k repozitáři.
+3. Na <https://giscus.app> zadejte repozitář, zvolte mapování (`pathname`) a kategorii diskuze.
+4. Zkopírujte vygenerované hodnoty a upravte konstantu `GISCUS_CONFIG` na začátku souboru `app.js`:
+
+```js
+const GISCUS_CONFIG = {
+  repo: 'uzivatel/repozitar',     // např. 'shady/emergent-structures'
+  repoId: 'R_kgDO...',            // vygenerované repo ID
+  category: 'Announcements',      // název kategorie
+  categoryId: 'DIC_kwDO...',      // vygenerované category ID
+  mapping: 'pathname',
+  strict: '0',
+  reactionsEnabled: '1',
+  inputPosition: 'top',
+  theme: 'transparent_dark',
+};
+```
+
+5. Znovu publikujte.
+
+Dokud `repo` obsahuje výchozí řetězec `YOUR_GITHUB_USER/...` nebo chybí `repoId`/`categoryId`, aplikace giscus nenačte a zobrazí placeholder. Po vyplnění se načte skript `https://giscus.app/client.js` s příslušnými `data-*` atributy; odkaz na GitHub Discussions se aktualizuje na `https://github.com/<repo>/discussions`. Při přepnutí jazyka se giscus znovu inicializuje s `data-lang` (`en` / `cs`).
+
+---
+
+## Algoritmy a provenience
+
+Žádný „ΔL algoritmus“ není v tomto projektu vymyšlený. Použity jsou dva dodané referenční skripty:
+
+| Režim | Původní referenční soubor (mimo tento webový repozitář) | Co je převzato |
+| --- | --- | --- |
+| ΔL Network v0.1 | `Reference/Delta L - první experimenty/delta_l_emergence_lab.py` | `d_(t+1)(v) = Σ σ(u,v) · d_t(u)`, `L_(t+1) = L_t + d_(t+1)`, deterministický impulz na uzlu 0, výstup na uzlu `n−1` |
+| V8D Frames v0.10 | `Reference/Delta L - první experimenty/delta_l_v8d_relational_lab_v10.py` | 24 orientací rámců, 6 řetězců, 14 lokálních akcí, pole `H = d_prev + d_next + wI·Σd_foreign + χ·(d_prev × d_next)`, deterministické řešení remíz (zachovat akci, pak nižší index) |
+
+Další kontext (teorie, výsledky) je v původní dokumentaci `Reference/Delta L - první experimenty/Delta_L_V8D_ucelena_dokumentace_v01.md`, která také není součástí tohoto webového repozitáře.
+
+**Důležité meze:**
+
+- Verze **v0.11** (růst topologie) a **v0.12** (prostředí a závislost na cestě) nejsou součástí této aplikace; dokumentace je zmiňuje jen jako kontext.
+- Klasifikace `KNOWN` znamená **přesnou shodu topologie** s ověřeným motivem a shodu jeho výstupního chování. Nejde o důkaz, že motiv je „základní operací“ matematiky.
+- `CANDIDATE` je heuristicky zvýrazněná struktura k dalšímu zkoumání, nikoli objev.
+- `UNCLASSIFIED` znamená pouze „v tomto katalogu není shoda“. Katalog je malý a neúplný.
+- V8D rámce jsou v tomto buildu měřeny, ale **neklasifikují se** do síťového atlasu a nelze je ukládat do atlasu.
+
+### Kde je co implementováno
+
+| Soubor | Odpovědnost |
+| --- | --- |
+| `js/math/delta-engine.js` | Čisté matematické jádro sítě: `NetworkEngine`, `simulateNetwork`, `analyzeNetwork`, `generateGraph`, klasifikace, layout, DSL parser, geometrie hran. Bez DOM. |
+| `js/math/v8d-engine.js` | Čisté matematické jádro V8D: `V8DEngine`, `findRichV8DSeed`, analýza period/intersekcí. Bez DOM. |
+| `js/viz/camera.js` | 2D kamera (svět ↔ obrazovka, zoom k bodu, pan, fit). |
+| `js/viz/graph-view.js` | Vykreslování sítě na canvas, pulzy, průniky, cykly, interakce, ambientní režim pro hero. |
+| `js/viz/frame-view.js` | 3D projekce a vykreslování V8D řetězců, rotace/pan/zoom, výběr segmentu. |
+| `js/atlas.js` | Katalog, hydratace živým jádrem, `localStorage`, náhledové SVG, porovnání, skóre a verdikty. |
+| `js/i18n.js` | Načtení slovníků, `t()` s interpolací, aplikace překladů na DOM, přepínání jazyka. |
+| `js/worker/analysis-worker.js` | Modulový Web Worker pro auto-sken; importuje jen `delta-engine.js`. |
+| `locales/en.js`, `locales/cs.js` | Ploché slovníky (klíč → text). |
+| `app.js` | Kompozice: stav, ovládání, smyčka simulace, historie, inspektor, atlas, export, URL hash, giscus, navigace. |
+| `index.html`, `style.css` | Statická struktura a vizuální systém. |
+
+Matematika je tak oddělená od vykreslování: oba engine moduly neznají DOM ani canvas a lze je testovat přímo v Node.js.
+
+---
+
+## Reprodukovatelnost
+
+- Běh je deterministický: **stejný seed + stejné parametry + stejná verze enginu = identický průběh**.
+- Sdílený odkaz kóduje parametry do hashe:
+
+```text
+#lab?mode=network&n=6&m=9&seed=20260826&speed=4
+#lab?mode=network&n=4&m=6&seed=20260826&custom=0%3E1%3A%2B%3B...&speed=4
+#lab?mode=v8d&c=6&len=10&wI=1&chi=0&eta=1&seed=20260826&speed=4
+```
+
+- Po načtení odkazu aplikace obnoví režim, parametry, vlastní strukturu i rychlost. (V režimu V8D se ze zadaného seedu deterministicky hledá „bohatý“ seed; výsledek je pro stejný vstup vždy stejný.)
+- Export JSON obsahuje schéma `emergent-structures-lab/export/1`, čas exportu, jazyk, režim, rychlost, engine ID, zdroj algoritmu, seed, parametry, příznak zkrácené historie, kompletní stav/ historii kroků (u sítě `history`, u V8D okna snímků) a analyticko-klasifikační data. Historie se při exportu omezuje na posledních 2000 kroků.
+- Reset vrací engine do přesného počátečního stavu (znovu vytvořený graf ze stejného seedu, resp. reset V8D).
+
+---
+
+## Struktura projektu
+
+```text
+.
+├── index.html                     # jednostránková aplikace (hero, lab, atlas, docs, discussion)
+├── style.css                      # vizuální systém, responzivita, reduced-motion
+├── app.js                         # aplikační logika a propojení modulů
+├── package.json                   # ESM + npm run serve
+├── locales/
+│   ├── en.js                      # anglický slovník (výchozí)
+│   └── cs.js                      # český slovník
+├── js/
+│   ├── atlas.js                   # katalog, ukládání, porovnání, SVG náhledy
+│   ├── i18n.js                    # překladový engine
+│   ├── math/
+│   │   ├── delta-engine.js        # síťový model v0.1 (čisté jádro)
+│   │   └── v8d-engine.js          # relační rámce V8D v0.10 (čisté jádro)
+│   ├── viz/
+│   │   ├── camera.js              # 2D kamera
+│   │   ├── graph-view.js          # canvas renderer sítě
+│   │   └── frame-view.js          # canvas renderer V8D rámců
+│   └── worker/
+│       └── analysis-worker.js     # Web Worker pro auto-sken
+```
+
+---
+
+## Rozšíření
+
+### Přidání dalšího známého motivu
+
+1. V `js/math/delta-engine.js` rozšiřte `classifyNetwork()` o nové pravidlo (přesná shoda topologie + ověřené výstupní chování).
+2. V `locales/en.js` a `locales/cs.js` přidejte klíče `classification.known.<klíč>`, `classification.reason.known.<klíč>` (a případně `metric.label.<štítek>`).
+3. V `js/atlas.js` přidejte položku do `CATALOG` se stejnými `id`/`edges` a lokalizovanými texty `{en, cs}`.
+4. Ověřte, že `hydrateEntry()` i `classifyNetwork()` dávají očekávaný stav.
+
+### Přidání dalšího jazyka
+
+1. Zkopírujte `locales/en.js` do `locales/<kód>.js` a přeložte hodnoty.
+2. V `js/i18n.js` importujte slovník a zaregistrujte ho v `DICTIONARIES`.
+3. Do `#lang-switch` v `index.html` přidejte `[data-lang-option="<kód>"]` a v `updateGiscus()` případně rozšiřte mapování `data-lang`.
+4. Doplňte kód do podmínky `document.documentElement.lang` v `js/i18n.js`.
+
+### Úprava auto-skenu
+
+Worker v `js/worker/analysis-worker.js` přijímá `{ type: 'scan', seed, count }` a posílá průběžně `{ type: 'progress', done }` a na konci `{ type: 'done', scanned, kept, results, durationMs }`. Rozsah generovaných grafů (`n`, `m`) a počet pokusů (`attempts`) lze změnit přímo tam; výsledky se řadí podle heuristického `score`.
+
+---
+
+## Omezení a bezpečnost
+
+- Vše běží v prohlížeči; žádná data se neposílají na server. Uložené struktury a jazyková preference jsou pouze v `localStorage` daného prohlížeče.
+- Web Worker a moduly vyžadují HTTP(S); na `file://` se aplikace nenačte.
+- Klasifikace je relativní vzhledem ke katalogu. Atlas ani sken nejsou důkazem nové matematické operace.
+- Giscus je jediná externí služba (volitelně zapnutá); bez vyplněné konfigurace se nenačítá žádný skript třetí strany kromě volitelných Google Fonts použitých v `index.html`.
+- Matematické jádro je možné ověřit v Node.js:
+
+```powershell
+node --check js/math/delta-engine.js
+node --check js/math/v8d-engine.js
+node --check app.js
+node --input-type=module -e "import('./js/math/delta-engine.js').then(m => console.log(m.ENGINE_ID, m.normalizeSeed('42')))"
+```
+
+---
+
+## Licence a atribuce
+
+Kód vznikl jako výzkumný prototyp nad dodanými referenčními podklady. Při dalším šíření uveďte původní referenční skripty a dokumentaci a zachovejte výše uvedená omezení a upozornění, že se nejedná o objev nové matematické operace ani empirický důkaz fyzikální hypotézy.
