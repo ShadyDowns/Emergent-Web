@@ -86,7 +86,7 @@
             <p class="section-lede" data-i18n="emerge.lede"></p>
             <div class="algorithm-note">
               <span class="live-dot"></span>
-              <span class="mono" data-i18n="emerge.algorithm"></span>
+              <span class="mono" id="native-algorithm" data-i18n="emerge.algorithm"></span>
             </div>
           </header>
 
@@ -99,6 +99,14 @@
           </div>
 
           <div class="emerge-controls panel">
+            <div class="native-mode-row">
+              <div class="native-mode" id="native-mode" role="group" aria-label="Run mode" data-i18n-aria-label="emerge.mode.aria">
+                <span class="native-mode-label mono" data-i18n="emerge.mode.label"></span>
+                <button type="button" data-native-mode="sweep" class="is-active" aria-pressed="true" data-i18n="emerge.mode.sweep"></button>
+                <button type="button" data-native-mode="single" aria-pressed="false" data-i18n="emerge.mode.single"></button>
+              </div>
+              <p class="native-mode-note" id="native-mode-note"></p>
+            </div>
             <div class="native-transport" role="group" aria-label="Native run controls">
               <button type="button" class="btn btn-small btn-primary" id="btn-native-toggle">
                 <span id="native-toggle-label" data-i18n="emerge.controls.pause"></span>
@@ -107,7 +115,7 @@
               <button type="button" class="btn btn-small btn-ghost" id="btn-native-new" data-i18n="emerge.controls.newRun"></button>
               <span class="native-control-sep" aria-hidden="true"></span>
               <label class="native-field" for="native-seed">
-                <span class="mono" data-i18n="emerge.controls.seed"></span>
+                <span class="mono" id="native-seed-label" data-i18n="emerge.controls.baseSeed"></span>
                 <input id="native-seed" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="24" />
               </label>
               <button type="button" class="btn btn-small btn-ghost" id="btn-native-seed" data-i18n="emerge.controls.useSeed"></button>
@@ -153,6 +161,14 @@
               <span class="native-stat-label mono" data-i18n="emerge.stats.generation"></span>
               <strong id="native-stat-generation">0</strong>
             </div>
+            <div class="native-stat native-stat-seed" data-native-sweep-only hidden>
+              <span class="native-stat-label mono" data-i18n="emerge.stats.seeds"></span>
+              <strong id="native-stat-seeds">1</strong>
+            </div>
+            <div class="native-stat native-stat-seed" data-native-sweep-only hidden>
+              <span class="native-stat-label mono" data-i18n="emerge.stats.currentSeed"></span>
+              <strong id="native-stat-current-seed">—</strong>
+            </div>
           </div>
 
           <div class="emerge-grid">
@@ -162,7 +178,10 @@
                   <span class="mono small kicker" data-i18n="emerge.now.kicker"></span>
                   <h3><span data-i18n="emerge.now.title"></span> <span id="native-now-id" class="gradient-text">#—</span></h3>
                 </div>
-                <span class="tier-badge" id="native-now-tier"></span>
+                <div class="native-stage-badges">
+                  <span class="native-seed-chip mono" id="native-now-seed" hidden></span>
+                  <span class="tier-badge" id="native-now-tier"></span>
+                </div>
               </div>
               <p class="native-now-behavior" id="native-now-behavior"></p>
               <div class="native-now-meta mono" id="native-now-meta"></div>

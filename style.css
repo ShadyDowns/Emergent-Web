@@ -3187,6 +3187,66 @@ select {
   padding: 0.9rem 1rem;
   margin-bottom: 0.9rem;
 }
+.native-mode-row {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.85rem;
+  min-width: 0;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+.native-mode {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(4, 10, 19, 0.62);
+}
+.native-mode-label {
+  padding: 0 0.45rem;
+  color: var(--muted);
+  font-size: 0.56rem;
+  letter-spacing: 0.1em;
+}
+.native-mode button {
+  min-height: 30px;
+  padding: 0.3rem 0.62rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease;
+}
+.native-mode button:hover {
+  color: var(--text);
+}
+.native-mode button.is-active {
+  color: #03101b;
+  background: linear-gradient(120deg, #5fe1ff, #37f2c9);
+  font-weight: 700;
+}
+.native-mode button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.native-mode-note {
+  flex: 1 1 280px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
 .native-transport,
 .native-export {
   display: flex;
@@ -3250,6 +3310,9 @@ select {
   gap: 0.6rem;
   margin-bottom: 0.9rem;
 }
+.native-stats.is-sweep {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
 .native-stat {
   display: flex;
   flex-direction: column;
@@ -3272,6 +3335,11 @@ select {
   font-weight: 600;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
+}
+.native-stat-seed strong {
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 .emerge-grid {
   display: grid;
@@ -3302,6 +3370,13 @@ select {
   margin: 0.12rem 0 0;
   font-size: clamp(1.3rem, 2vw, 1.65rem);
   line-height: 1.1;
+}
+.native-stage-badges {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.3rem;
 }
 .kicker {
   display: inline-block;
@@ -3355,6 +3430,20 @@ select {
   color: #e3c3ff;
   border-color: rgba(196, 107, 255, 0.5);
   background: rgba(196, 107, 255, 0.14);
+}
+.native-seed-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.52rem;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 209, 102, 0.36);
+  background: rgba(255, 209, 102, 0.09);
+  color: #ffd166;
+  font-size: 0.57rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  line-height: 1.5;
+  white-space: nowrap;
 }
 .native-visual {
   display: grid;
@@ -3797,6 +3886,9 @@ select {
   .native-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  .native-stats.is-sweep {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .site-nav a {
     padding: 0.5rem 0.55rem;
     font-size: 0.8rem;
@@ -3831,7 +3923,8 @@ select {
   .native-export .mini-btn {
     flex: 1 1 auto;
   }
-  .native-stats {
+  .native-stats,
+  .native-stats.is-sweep {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .native-visual {

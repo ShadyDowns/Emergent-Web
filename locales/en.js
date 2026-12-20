@@ -22,16 +22,28 @@ const en = {
   'emerge.index': '01 / NATIVE RUN',
   'emerge.title': 'Emergence in real time',
   'emerge.lede':
-    'Nothing to set up. A native run starts on its own when the page opens: one signed topology becomes the parent of the next, and every child whose 20-step ΔL trace has never been seen becomes a new behaviour class.',
-  'emerge.algorithm': 'DETERMINISTIC NATIVE RUN · SAME LOCAL RULE AS ΔL EMERGENCE LAB v0.1 · 20 STEPS · SEEDED',
+    'Nothing to set up. A native run starts on its own when the page opens: signed topologies are derived from earlier ones and every unseen 20-step ΔL trace becomes a new behaviour class. The default sweep merges discoveries across consecutive seeds.',
+  'emerge.algorithm':
+    'DETERMINISTIC NATIVE RUN · MERGED ACROSS CONSECUTIVE SEEDS · SAME LOCAL RULE AS ΔL EMERGENCE LAB v0.1 · 20 STEPS',
+  'emerge.algorithmSingle':
+    'DETERMINISTIC NATIVE RUN · ONE SEED · SAME LOCAL RULE AS ΔL EMERGENCE LAB v0.1 · 20 STEPS · SEEDED',
   'emerge.disclaimerTitle': 'What “emerged” means here',
   'emerge.disclaimer':
-    'Each class is a trace this run has not seen before, derived from an earlier topology. “Familiar”, “composite” and “frontier” are judgements relative to a small built-in catalogue — not a claim that mathematics has never seen the pattern. No new ΔL law is added.',
+    'Each class is a trace the run has not seen before, derived from an earlier topology. Across seeds, classes are merged by identical trace; the seed only changes which candidate topologies are drawn and mutated, never the local rule. “Familiar”, “composite” and “frontier” are judgements relative to a small built-in catalogue — not a claim that mathematics has never seen the pattern. No new ΔL law is added.',
+  'emerge.mode.aria': 'Run mode',
+  'emerge.mode.label': 'MODE',
+  'emerge.mode.sweep': 'Across seeds',
+  'emerge.mode.single': 'One seed',
+  'emerge.modeNote.sweep':
+    'Each seed contributes up to {quota} new classes, then the sweep moves to the next consecutive seed. Classes are merged across seeds by identical ΔL; a seed only changes which topologies are drawn and mutated.',
+  'emerge.modeNote.single':
+    'One fixed seed reproduces one search path. Switch to Across seeds to merge classes over consecutive seeds.',
   'emerge.controls.pause': 'Pause',
   'emerge.controls.resume': 'Resume',
   'emerge.controls.restart': 'Restart',
   'emerge.controls.newRun': 'New run',
   'emerge.controls.seed': 'SEED',
+  'emerge.controls.baseSeed': 'START SEED',
   'emerge.controls.useSeed': 'Run seed',
   'emerge.controls.pace': 'PACE',
   'emerge.controls.copyLink': 'Copy run link',
@@ -47,6 +59,10 @@ const en = {
   'emerge.stats.reference': 'REFERENCE MATCHES',
   'emerge.stats.novelty': 'NEW CLASSES / TEST',
   'emerge.stats.generation': 'DEEPEST DESCENT',
+  'emerge.stats.seeds': 'SEEDS IN SWEEP',
+  'emerge.stats.currentSeed': 'CURRENT SEED',
+  'emerge.stats.seedsTitle':
+    'Sweep from start seed {start}: each seed contributes up to {quota} new classes, then moves to the next consecutive seed.',
   'emerge.stats.referenceTitle':
     'Matches one of the {total} behaviour classes in Behaviorální ekvivalence.txt (ΔL Emergence Lab v0.2 output)',
   'emerge.now.kicker': 'LATEST EMERGENCE',
@@ -60,6 +76,10 @@ const en = {
   'emerge.now.meta': '{n} nodes · {edges} edges · generation {gen} · first seen at test {test}',
   'emerge.now.graphAria': 'Topology with {n} nodes and {edges} edges: {topology}',
   'emerge.now.sparkAria': 'ΔL trace over 20 steps: {values}',
+  'emerge.now.countSweep': 'Topologies in this run: {count} · discovered in seed {seed}',
+  'emerge.seeds.one': '1 seed',
+  'emerge.seeds.few': '{count} seeds',
+  'emerge.seeds.many': '{count} seeds',
   'emerge.card.class': 'Class',
   'emerge.card.delta': 'ΔL',
   'emerge.card.L': 'L',
@@ -71,6 +91,8 @@ const en = {
   'emerge.card.refTitle': 'Same ΔL trace as class {id} in Behaviorální ekvivalence.txt',
   'emerge.card.open': 'Open in Lab',
   'emerge.card.firstSeen': 'first seen at test {n}',
+  'emerge.card.firstSeed': 'first seed {seed}',
+  'emerge.card.seedsTitle': 'Distinct seeds that have produced this ΔL trace so far',
   'emerge.card.lineage': 'from class #{parent} · gen {gen}',
   'emerge.card.ancestor': 'root ancestor',
   'emerge.card.exampleTitle': 'Open this topology in the Laboratory',
@@ -89,7 +111,7 @@ const en = {
   'emerge.feed.kicker': 'STREAM OF EMERGED CLASSES',
   'emerge.feed.title': 'Emerged behaviour classes',
   'emerge.feed.note':
-    'Twenty-step ΔL at the output, accumulated L, a repeatable motif and up to eight example topologies. Click any topology to inspect it in the Laboratory.',
+    'Twenty-step ΔL at the output, accumulated L, a repeatable motif and up to eight example topologies. In Across seeds mode each class shows how many seeds have produced it so far. Click any topology to inspect it in the Laboratory.',
   'emerge.feed.empty': 'No class matches this filter yet. Let the run continue.',
   'emerge.feed.emptyReference':
     'No reference match yet. A match is recognised when the run reproduces a trace from Behaviorální ekvivalence.txt.',
@@ -129,6 +151,10 @@ const en = {
   'emerge.export.mdTitle': 'native run',
   'emerge.export.mdIntro':
     'Deterministic native run · seed `{seed}` · classes: {classes} · topologies tested: {tests} · reference matches: {hits}/{total}.',
+  'emerge.export.sweepTitle': 'native sweep across seeds',
+  'emerge.export.sweepIntro':
+    'Deterministic native sweep across consecutive seeds from `{seed}` · seeds swept: {seeds} · classes: {classes} · topologies tested: {tests} · reference matches: {hits}/{total}.',
+  'emerge.export.seed': 'seed',
   'emerge.export.classHeading': 'Class {id} — {count} topologies in this run',
   'emerge.export.motif': 'motif',
   'emerge.export.behavior': 'behaviour',
@@ -137,8 +163,13 @@ const en = {
   'emerge.toast.linkFailed':
     'Could not copy the link automatically. The address bar holds the shareable URL for this run.',
   'emerge.toast.seedStarted': 'Native run restarted with seed {seed}.',
+  'emerge.toast.sweepSeedStarted': 'Sweep restarted from start seed {seed}.',
   'emerge.toast.newRun': 'New native run started with seed {seed}.',
+  'emerge.toast.sweepNew': 'New sweep started from seed {seed}.',
   'emerge.toast.restarted': 'Native run restarted from the same seed.',
+  'emerge.toast.sweepRestarted': 'Sweep restarted from the same start seed.',
+  'emerge.toast.modeSweep': 'Sweep across seeds started from seed {seed}.',
+  'emerge.toast.modeSingle': 'Single-seed run started with seed {seed}.',
   'emerge.toast.mdExported': 'Native run exported as Markdown.',
   'emerge.toast.jsonExported': 'Native run exported as JSON.',
 

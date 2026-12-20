@@ -44,14 +44,16 @@ Webový repozitář je již založený (`ShadyDowns/Emergent-Web`, branch `main`
 
 ### Nativní běh (`#emerge`)
 
-První karta aplikace se po otevření stránky sama rozjede — není potřeba nic nastavovat.
+První karta aplikace se po otevření stránky sama rozjede — není potřeba nic nastavovat. Výchozí režim **Napříč seedy** slučuje objevy přes po sobě jdoucí seedy; přepínačem **Režim** lze kdykoli zvolit i **Jeden seed**.
 
 - **Deterministický generátor tříd:** vychází z pěti příkladů laboratoře (Delay line, Fan-out, Coincident sum, Cancellation, Oscillator) a z každé již objevené třídy odvozuje další topologii znaménkovou mutací (přepnutí polarity, přesměrování, přidání/odebrání/otočení hrany, prodloužení řetězce). Každá nová 20kroková stopa `ΔL` na výstupu `n−1` (vstupní impulz na uzlu 0) se stane novou behaviorální třídou a zároveň základem pro další odvození. Rané třídy jsou proto známé průběhy, později přibývají složené a na hranici katalogu.
-- **Formát tříd:** číslo třídy, počet topologií v tomto běhu, `ΔL`, kumulativní `L`, nejkratší opakující se motiv (nebo celá stopa, pokud se přesně neopakuje) a příklady topologií zapsané `0 -+→ 1 | 2 --→ 3`. Stejný zápis jako v přiloženém výstupu `Behaviorální ekvivalence.txt`.
+- **Napříč seedy (výchozí, průřez):** běh začne na počátečním seedu a každý seed smí přidat až 12 nových tříd, pak průřez přejde na další po sobě jdoucí seed (`seed + 1`, …). Třídy se slučují globálně podle přesné shody 20krokové stopy `ΔL`; seed mění jen to, které kandidátní topologie se losují a mutují, nikdy lokální pravidlo. Třída, kterou už některý seed vyprodukoval, se nezaloží znovu — jen se jí zvýší počet seedů. Každá karta proto nese štítek „N seedů“ (v češtině 1 seed / 2–4 seedy / 5+ seedů) a v patičce „první seed …“; panel statistik navíc ukazuje `SEEDY V PRŮŘEZU` a `AKTUÁLNÍ SEED`. Karty ukazují nejnovější objev celého průřezu.
+- **Jeden seed:** původní chování — jeden pevný seed a jedna cesta hledání bez slučování přes seedy. Sem míří i starší sdílené odkazy `#emerge?seed=…&pace=…` bez parametru `mode`.
+- **Formát tříd:** číslo třídy, počet topologií v tomto běhu (v průřezu jde o unikátní topologie napříč celým průřezem, každá se testuje nejvýše jednou), `ΔL`, kumulativní `L`, nejkratší opakující se motiv (nebo celá stopa, pokud se přesně neopakuje) a příklady topologií zapsané `0 -+→ 1 | 2 --→ 3`. Stejný zápis jako v přiloženém výstupu `Behaviorální ekvivalence.txt`.
 - **Třídění relativně ke katalogu:** `Známé` (impuls, zpoždění, konstanta, krátké periody, geometrický/lineární/kvadratický průběh, krátká konečná odezva, Fibonacciho typ), `Složené` (delší periody, dlouhé přechody, lineární rekurence malého řádu) a `Na hranici` (v tomto katalogu bez kompaktního popisu). Štítek `Reference #N` znamená přesnou shodu `ΔL` se třídou N z přiloženého výstupu.
-- **Ovládání:** Pause/Resume, Restart (stejný seed), Nový běh, vlastní seed, tempo (Klidné / Normální / Rychlé / Svižné), kopírování odkazu na běh, export do Markdownu (stejný formát jako attachment) a JSON.
-- **Propojení s laboratoří:** tlačítko „Otevřít v laboratoři“ nebo kliknutí na příklad topologie načte danou strukturu do laboratoře jako vlastní strukturu a přesune na `#lab`.
-- **Odkaz na běh:** `#emerge?seed=20260826&pace=normal`; stejný seed a tempo dají vždy stejný průběh. Výchozí seed je `20260826`.
+- **Ovládání:** přepínač režimu (Napříč seedy / Jeden seed), Pause/Resume, Restart (stejný seed; v průřezu od stejného počátečního seedu), Nový běh, vlastní seed (v průřezu počáteční seed), tempo (Klidné / Normální / Rychlé / Svižné), kopírování odkazu na běh, export do Markdownu (stejný formát jako attachment) a JSON.
+- **Propojení s laboratoří:** tlačítko „Otevřít v laboratoři“ nebo kliknutí na příklad topologie načte danou strukturu do laboratoře jako vlastní strukturu s prvním seedem třídy a přesune na `#lab`.
+- **Odkaz na běh:** `#emerge?mode=sweep&seed=20260826&pace=normal` (průřez od počátečního seedu) nebo `#emerge?mode=single&seed=20260826&pace=normal` (jeden seed); stejný režim, seed a tempo dají vždy stejný průběh. Výchozí seed je `20260826`. Starší odkaz bez `mode` (`#emerge?seed=…&pace=…`) se otevře jako jeden seed.
 
 ### Laboratoř (`#lab`)
 
@@ -141,9 +143,9 @@ Další kontext (teorie, výsledky) je v původní dokumentaci `Reference/Delta 
 ### Nativní běh a přiložený výstup v0.2
 
 - Přiložený soubor `Behaviorální ekvivalence.txt` je **výstup** běhu ΔL Emergence Lab v0.2 (30 tříd, 1043 topologií, řazeno podle velikosti třídy). Samotný skript v0.2 se v dodaných podkladech nenašel — k dispozici jsou verze v0.1, v0.3/v0.4 a novější.
-- Nativní běh proto není portem neexistujícího skriptu: je to aplikací vytvořený deterministický generátor, který používá stejné lokální pravidlo jako v0.1 (`simulateNetwork` v `delta-engine.js`) a stejný způsob seskupení podle přesné shody 20krokové stopy `ΔL` jako v0.3.
+- Nativní běh proto není portem neexistujícího skriptu: je to aplikací vytvořený deterministický generátor, který používá stejné lokální pravidlo jako v0.1 (`simulateNetwork` v `delta-engine.js`) a stejný způsob seskupení podle přesné shody 20krokové stopy `ΔL` jako v0.3. Průřez napříč seedy je nadstavba této aplikace: třídy slučuje globálně podle shodné stopy `ΔL` a seed mění jen losování a mutace kandidátních topologií.
 - Třicet stop `ΔL` z přiloženého výstupu je vloženo do `js/math/emergence-run.js` (`REFERENCE_CLASSES`) pouze pro rozpoznání shody (`Reference #N`); generátor z nich netvoří topologie.
-- Pokusy o odvození jsou deterministické přes `mulberry32(seed)`; stejný seed a stejná verze kódu dají identickou posloupnost tříd. To je reprodukovatelnost běhu, nikoli důkaz nové matematické operace. Markdown export odpovídá formátu přiloženého výstupu (třídy seřazené podle počtu topologií).
+- Pokusy o odvození jsou deterministické přes `mulberry32(seed)` (každý seed průřezu má vlastní generátor); stejný režim, seed a stejná verze kódu dají identickou posloupnost tříd. To je reprodukovatelnost běhu, nikoli důkaz nové matematické operace. Markdown export odpovídá formátu přiloženého výstupu (třídy seřazené podle počtu topologií).
 
 **Důležité meze:**
 
@@ -159,7 +161,7 @@ Další kontext (teorie, výsledky) je v původní dokumentaci `Reference/Delta 
 | Soubor | Odpovědnost |
 | --- | --- |
 | `js/math/delta-engine.js` | Čisté matematické jádro sítě: `NetworkEngine`, `simulateNetwork`, `analyzeNetwork`, `generateGraph`, klasifikace, layout, DSL parser, geometrie hran. Bez DOM. |
-| `js/math/emergence-run.js` | Deterministický nativní běh: kanonizace topologií, znaménkové mutace, klasifikace stop, motivy, 30 referenčních signatur z přiloženého výstupu. Bez DOM. |
+| `js/math/emergence-run.js` | Deterministický nativní běh (`NativeEmergenceRun` pro jeden seed, `NativeEmergenceSweep` pro průřez napříč seedy): kanonizace topologií, znaménkové mutace, klasifikace stop, motivy, 30 referenčních signatur z přiloženého výstupu. Bez DOM. |
 | `js/math/v8d-engine.js` | Čisté matematické jádro V8D: `V8DEngine`, `findRichV8DSeed`, analýza period/intersekcí. Bez DOM. |
 | `js/viz/camera.js` | 2D kamera (svět ↔ obrazovka, zoom k bodu, pan, fit). |
 | `js/viz/graph-view.js` | Vykreslování sítě na canvas, pulzy, průniky, cykly, interakce, ambientní režim pro hero. |
@@ -185,7 +187,10 @@ Matematika je tak oddělená od vykreslování: oba engine moduly neznají DOM a
 #lab?mode=network&n=3&m=2&seed=20260826&custom=0%3E1%3A%2B%3B1%3E2%3A%2B&speed=4
 #lab?mode=network&n=4&m=6&seed=20260826&custom=0%3E1%3A%2B%3B...&speed=4
 #lab?mode=v8d&c=6&len=10&wI=1&chi=0&eta=1&seed=20260826&speed=4
-# nativní běh (první karta)
+# nativní běh (první karta) — průřez napříč seedy / jeden seed
+#emerge?mode=sweep&seed=20260826&pace=normal
+#emerge?mode=single&seed=20260826&pace=normal
+# starší odkaz bez mode se otevře jako jeden seed
 #emerge?seed=20260826&pace=normal
 ```
 
@@ -261,6 +266,7 @@ node --check js/math/v8d-engine.js
 node --check app.js
 node --input-type=module -e "import('./js/math/delta-engine.js').then(m => console.log(m.ENGINE_ID, m.normalizeSeed('42')))"
 node --input-type=module -e "import('./js/math/emergence-run.js').then(m => { const r = new m.NativeEmergenceRun({ seed: 20260826 }); for (let i = 0; i < 20; i++) r.nextClass(); console.log(JSON.stringify(r.stats())); })"
+node --input-type=module -e "import('./js/math/emergence-run.js').then(m => { const r = new m.NativeEmergenceSweep({ seed: 20260826 }); for (let i = 0; i < 20; i++) r.nextClass(); console.log(JSON.stringify(r.stats())); })"
 ```
 
 ---

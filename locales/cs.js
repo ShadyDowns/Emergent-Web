@@ -22,16 +22,28 @@ const cs = {
   'emerge.index': '01 / NATIVNÍ BĚH',
   'emerge.title': 'Emergence v reálném čase',
   'emerge.lede':
-    'Nic nenastavujete. Nativní běh se spustí sám při otevření stránky: jedna znaménková topologie se stane rodičem další, a každý potomek, jehož 20kroková stopa ΔL tu ještě nebyla, se stane novou behaviorální třídou.',
-  'emerge.algorithm': 'DETERMINISTICKÝ NATIVNÍ BĚH · STEJNÉ LOKÁLNÍ PRAVIDLO JAKO ΔL EMERGENCE LAB v0.1 · 20 KROKŮ · SE SEEDEM',
+    'Nic nenastavujete. Nativní běh se spustí sám při otevření stránky: ze znaménkových topologií se odvozují další a každá dosud neviděná 20kroková stopa ΔL se stane novou behaviorální třídou. Výchozí průřez slučuje objevy napříč po sobě jdoucími seedy.',
+  'emerge.algorithm':
+    'DETERMINISTICKÝ NATIVNÍ BĚH · SLUČOVÁNÍ NAPŘÍČ PO SOBĚ JDOUCÍ SEEDY · STEJNÉ LOKÁLNÍ PRAVIDLO JAKO ΔL EMERGENCE LAB v0.1 · 20 KROKŮ',
+  'emerge.algorithmSingle':
+    'DETERMINISTICKÝ NATIVNÍ BĚH · JEDEN SEED · STEJNÉ LOKÁLNÍ PRAVIDLO JAKO ΔL EMERGENCE LAB v0.1 · 20 KROKŮ · SE SEEDEM',
   'emerge.disclaimerTitle': 'Co tu znamená „vzniklo“',
   'emerge.disclaimer':
-    'Každá třída je stopa, kterou tento běh ještě neviděl, odvozená z dřívější topologie. „Známé“, „složené“ a „na hranici“ jsou posudky vůči malému vestavěnému katalogu — ne tvrzení, že vzor matematika dosud nezná. Žádný nový zákon ΔL se nepřidává.',
+    'Každá třída je stopa, kterou běh ještě neviděl, odvozená z dřívější topologie. Napříč seedy se třídy slučují podle shodné stopy; seed mění jen to, které kandidátní topologie se losují a mutují, nikdy ne lokální pravidlo. „Známé“, „složené“ a „na hranici“ jsou posudky vůči malému vestavěnému katalogu — ne tvrzení, že vzor matematika dosud nezná. Žádný nový zákon ΔL se nepřidává.',
+  'emerge.mode.aria': 'Režim běhu',
+  'emerge.mode.label': 'REŽIM',
+  'emerge.mode.sweep': 'Napříč seedy',
+  'emerge.mode.single': 'Jeden seed',
+  'emerge.modeNote.sweep':
+    'Každý seed přispěje až {quota} novými třídami, pak průřez přejde na další po sobě jdoucí seed. Třídy se napříč seedy slučují podle shodné stopy ΔL; seed mění jen to, které topologie se losují a mutují.',
+  'emerge.modeNote.single':
+    'Jeden pevný seed reprodukuje jednu cestu hledání. Přepněte na Napříč seedy, chcete-li slučovat třídy přes po sobě jdoucí seedy.',
   'emerge.controls.pause': 'Pozastavit',
   'emerge.controls.resume': 'Pokračovat',
   'emerge.controls.restart': 'Restart',
   'emerge.controls.newRun': 'Nový běh',
   'emerge.controls.seed': 'SEED',
+  'emerge.controls.baseSeed': 'POČÁTEČNÍ SEED',
   'emerge.controls.useSeed': 'Spustit seed',
   'emerge.controls.pace': 'TEMPO',
   'emerge.controls.copyLink': 'Kopírovat odkaz na běh',
@@ -47,6 +59,10 @@ const cs = {
   'emerge.stats.reference': 'SHODY S REFERENCÍ',
   'emerge.stats.novelty': 'NOVÉ TŘÍDY / TEST',
   'emerge.stats.generation': 'NEJHLUBŠÍ ODVOZENÍ',
+  'emerge.stats.seeds': 'SEEDY V PRŮŘEZU',
+  'emerge.stats.currentSeed': 'AKTUÁLNÍ SEED',
+  'emerge.stats.seedsTitle':
+    'Průřez od počátečního seedu {start}: každý seed přispěje až {quota} novými třídami, pak přejde na další po sobě jdoucí seed.',
   'emerge.stats.referenceTitle':
     'Shoda s jednou z {total} behaviorálních tříd v souboru Behaviorální ekvivalence.txt (výstup ΔL Emergence Lab v0.2)',
   'emerge.now.kicker': 'POSLEDNÍ VZNIK',
@@ -60,6 +76,10 @@ const cs = {
   'emerge.now.meta': '{n} uzlů · {edges} hran · generace {gen} · poprvé při testu {test}',
   'emerge.now.graphAria': 'Topologie s {n} uzly a {edges} hranami: {topology}',
   'emerge.now.sparkAria': 'Stopa ΔL ve 20 krocích: {values}',
+  'emerge.now.countSweep': 'Topologie v tomto běhu: {count} · objeveno v seedu {seed}',
+  'emerge.seeds.one': '1 seed',
+  'emerge.seeds.few': '{count} seedy',
+  'emerge.seeds.many': '{count} seedů',
   'emerge.card.class': 'Třída',
   'emerge.card.delta': 'ΔL',
   'emerge.card.L': 'L',
@@ -71,6 +91,8 @@ const cs = {
   'emerge.card.refTitle': 'Stejná stopa ΔL jako třída {id} v souboru Behaviorální ekvivalence.txt',
   'emerge.card.open': 'Otevřít v laboratoři',
   'emerge.card.firstSeen': 'poprvé při testu {n}',
+  'emerge.card.firstSeed': 'první seed {seed}',
+  'emerge.card.seedsTitle': 'Různé seedy, které zatím tuto stopu ΔL vyprodukovaly',
   'emerge.card.lineage': 'z třídy #{parent} · gen {gen}',
   'emerge.card.ancestor': 'výchozí předek',
   'emerge.card.exampleTitle': 'Otevřít tuto topologii v laboratoři',
@@ -89,7 +111,7 @@ const cs = {
   'emerge.feed.kicker': 'PROUD VZNIKLÝCH TŘÍD',
   'emerge.feed.title': 'Vzniklé behaviorální třídy',
   'emerge.feed.note':
-    'Dvacet kroků ΔL na výstupu, kumulativní L, opakovatelný motiv a až osm příkladů topologií. Kliknutím na kteroukoli topologii ji otevřete v laboratoři.',
+    'Dvacet kroků ΔL na výstupu, kumulativní L, opakovatelný motiv a až osm příkladů topologií. V režimu Napříč seedy ukazuje každá třída, v kolika seedech se už objevila. Kliknutím na kteroukoli topologii ji otevřete v laboratoři.',
   'emerge.feed.empty': 'Tomuto filtru zatím neodpovídá žádná třída. Nechte běh pokračovat.',
   'emerge.feed.emptyReference':
     'Zatím žádná shoda s referencí. Shoda se rozpozná, když běh zopakuje stopu ze souboru Behaviorální ekvivalence.txt.',
@@ -129,6 +151,10 @@ const cs = {
   'emerge.export.mdTitle': 'nativní běh',
   'emerge.export.mdIntro':
     'Deterministický nativní běh · seed `{seed}` · třídy: {classes} · otestované topologie: {tests} · shody s referencí: {hits}/{total}.',
+  'emerge.export.sweepTitle': 'nativní průřez seedy',
+  'emerge.export.sweepIntro':
+    'Deterministický nativní průřez po sobě jdoucími seedy od `{seed}` · prověřené seedy: {seeds} · třídy: {classes} · otestované topologie: {tests} · shody s referencí: {hits}/{total}.',
+  'emerge.export.seed': 'seed',
   'emerge.export.classHeading': 'Třída {id} — {count} topologií v tomto běhu',
   'emerge.export.motif': 'motiv',
   'emerge.export.behavior': 'chování',
@@ -137,8 +163,13 @@ const cs = {
   'emerge.toast.linkFailed':
     'Odkaz se nepodařilo zkopírovat automaticky. Adresní řádek obsahuje sdílitelnou URL tohoto běhu.',
   'emerge.toast.seedStarted': 'Nativní běh restartován se seedem {seed}.',
+  'emerge.toast.sweepSeedStarted': 'Průřez seedy restartován od počátečního seedu {seed}.',
   'emerge.toast.newRun': 'Spuštěn nový nativní běh se seedem {seed}.',
+  'emerge.toast.sweepNew': 'Spuštěn nový průřez seedy od seedu {seed}.',
   'emerge.toast.restarted': 'Nativní běh restartován se stejným seedem.',
+  'emerge.toast.sweepRestarted': 'Průřez seedy restartován od stejného počátečního seedu.',
+  'emerge.toast.modeSweep': 'Spuštěn průřez seedy od seedu {seed}.',
+  'emerge.toast.modeSingle': 'Spuštěn běh s jedním seedem {seed}.',
   'emerge.toast.mdExported': 'Nativní běh exportován jako Markdown.',
   'emerge.toast.jsonExported': 'Nativní běh exportován jako JSON.',
 

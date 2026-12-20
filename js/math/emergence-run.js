@@ -29,6 +29,8 @@ export const NATIVE_MAX_NODES = 6;
 export const NATIVE_MAX_EDGES = 10;
 export const NATIVE_EXAMPLE_LIMIT = 8;
 export const NATIVE_REFERENCE_COUNT = 30;
+/** Local classes a seed may discover before the sweep moves to the next seed. */
+export const NATIVE_SWEEP_SEED_QUOTA = 12;
 
 /**
  * The 30 behaviour classes from the attached file
@@ -370,11 +372,124 @@ function isValidTopology(n, edges) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Native run                                                          */
+/* Signed mutation of one topology                                     */
+/* ------------------------------------------------------------------ */
+
+function mutateTopology(rng, n, edges) {
+  const work = edges.map((edge) => edge.slice());
+  let nodes = n;
+  const pickIndex = () => Math.floor(rng() * work.length);
+  const hasEdge = (u, v) => work.some(([a, b]) => a === u && b === v);
+  const roll = rng();
+
+  if (work.length <= 2 || roll < 0.22) {
+    // Flip the polarity of one edge.
+    const i = pickIndex();
+    const [u, v, s] = work[i];
+    work[i] = [u, v, -s];
+    return { n: nodes, edges: work, operation: { type: 'flip', u, v, sign: -s } };
+  }
+
+  if (roll < 0.4) {
+    // Move the destination of one edge (same source and sign).
+    const i = pickIndex();
+    const [u, v, s] = work[i];
+    let w = v;
+    for (let guard = 0; guard < 40; guard++) {
+      const candidate = Math.floor(rng() * nodes);
+      if (candidate !== v && candidate !== u && !hasEdge(u, candidate)) {
+        w = candidate;
+        break;
+      }
+    }
+    if (w === v) return null;
+    work[i] = [u, w, s];
+    return { n: nodes, edges: work, operation: { type: 'retarget', u, from: v, to: w, sign: s } };
+  }
+
+  if (roll < 0.58) {
+    // Add one signed edge.
+    if (work.length >= NATIVE_MAX_EDGES) return null;
+    let u = -1;
+    let v = -1;
+    for (let guard = 0; guard < 80; guard++) {
+      const a = Math.floor(rng() * nodes);
+      const b = Math.floor(rng() * nodes);
+      if (a !== b && !hasEdge(a, b)) {
+        u = a;
+        v = b;
+        break;
+      }
+    }
+    if (u < 0) return null;
+    const sign = rng() < 0.5 ? 1 : -1;
+    work.push([u, v, sign]);
+    return { n: nodes, edges: work, operation: { type: 'add', u, v, sign } };
+  }
+
+  if (roll < 0.72) {
+    // Remove one edge, keeping the minimal branching structure possible.
+    if (work.length <= 2) return null;
+    const i = pickIndex();
+    const [u, v, s] = work[i];
+    work.splice(i, 1);
+    return { n: nodes, edges: work, operation: { type: 'remove', u, v, sign: s } };
+  }
+
+  if (roll < 0.84) {
+    // Reverse one edge.
+    const i = pickIndex();
+    const [u, v, s] = work[i];
+    if (u === v || hasEdge(v, u)) return null;
+    work[i] = [v, u, s];
+    return { n: nodes, edges: work, operation: { type: 'reverse', from: u, to: v, sign: s } };
+  }
+
+  if (roll < 0.95) {
+    // Grow the chain: append a new output node fed by the old output.
+    if (nodes >= NATIVE_MAX_NODES) return null;
+    const oldOutput = nodes - 1;
+    nodes += 1;
+    const newOutput = nodes - 1;
+    const sign = rng() < 0.5 ? 1 : -1;
+    work.push([oldOutput, newOutput, sign]);
+    let extra = null;
+    if (work.length < NATIVE_MAX_EDGES && rng() < 0.35) {
+      const candidate = Math.floor(rng() * nodes);
+      if (candidate !== newOutput && !hasEdge(candidate, newOutput)) {
+        const extraSign = rng() < 0.5 ? 1 : -1;
+        work.push([candidate, newOutput, extraSign]);
+        extra = { u: candidate, v: newOutput, sign: extraSign };
+      }
+    }
+    return {
+      n: nodes,
+      edges: work,
+      operation: { type: 'grow', u: oldOutput, v: newOutput, sign, extra },
+    };
+  }
+
+  // Flip two edges.
+  const i = pickIndex();
+  let j = pickIndex();
+  for (let guard = 0; guard < 20 && j === i && work.length > 1; guard++) j = pickIndex();
+  const flipped = [];
+  work[i][2] *= -1;
+  flipped.push({ u: work[i][0], v: work[i][1], sign: work[i][2] });
+  if (j !== i) {
+    work[j][2] *= -1;
+    flipped.push({ u: work[j][0], v: work[j][1], sign: work[j][2] });
+  }
+  return { n: nodes, edges: work, operation: { type: 'flip-pair', edges: flipped } };
+}
+
+/* ------------------------------------------------------------------ */
+/* Native run (single seed)                                            */
 /* ------------------------------------------------------------------ */
 
 export class NativeEmergenceRun {
   constructor({ seed = NATIVE_DEFAULT_SEED } = {}) {
+    this.mode = 'single';
     this.seed = normalizeSeed(seed, NATIVE_DEFAULT_SEED);
     this.rng = mulberry32(this.seed);
     this.classes = [];
@@ -428,6 +543,9 @@ export class NativeEmergenceRun {
         generation,
         parentClassId: parent ? parent.classId : null,
         operation,
+        firstSeed: this.seed,
+        seedCount: 1,
+        seedSet: new Set([this.seed]),
         testCount: 1,
         firstTest: this.tests,
         examples: [{ n, edges: canonical }],
@@ -448,112 +566,7 @@ export class NativeEmergenceRun {
   }
 
   _mutate(n, edges) {
-    const rng = this.rng;
-    const work = edges.map((edge) => edge.slice());
-    let nodes = n;
-    const pickIndex = () => Math.floor(rng() * work.length);
-    const hasEdge = (u, v) => work.some(([a, b]) => a === u && b === v);
-    const roll = rng();
-
-    if (work.length <= 2 || roll < 0.22) {
-      // Flip the polarity of one edge.
-      const i = pickIndex();
-      const [u, v, s] = work[i];
-      work[i] = [u, v, -s];
-      return { n: nodes, edges: work, operation: { type: 'flip', u, v, sign: -s } };
-    }
-
-    if (roll < 0.4) {
-      // Move the destination of one edge (same source and sign).
-      const i = pickIndex();
-      const [u, v, s] = work[i];
-      let w = v;
-      for (let guard = 0; guard < 40; guard++) {
-        const candidate = Math.floor(rng() * nodes);
-        if (candidate !== v && candidate !== u && !hasEdge(u, candidate)) {
-          w = candidate;
-          break;
-        }
-      }
-      if (w === v) return null;
-      work[i] = [u, w, s];
-      return { n: nodes, edges: work, operation: { type: 'retarget', u, from: v, to: w, sign: s } };
-    }
-
-    if (roll < 0.58) {
-      // Add one signed edge.
-      if (work.length >= NATIVE_MAX_EDGES) return null;
-      let u = -1;
-      let v = -1;
-      for (let guard = 0; guard < 80; guard++) {
-        const a = Math.floor(rng() * nodes);
-        const b = Math.floor(rng() * nodes);
-        if (a !== b && !hasEdge(a, b)) {
-          u = a;
-          v = b;
-          break;
-        }
-      }
-      if (u < 0) return null;
-      const sign = rng() < 0.5 ? 1 : -1;
-      work.push([u, v, sign]);
-      return { n: nodes, edges: work, operation: { type: 'add', u, v, sign } };
-    }
-
-    if (roll < 0.72) {
-      // Remove one edge, keeping the minimal branching structure possible.
-      if (work.length <= 2) return null;
-      const i = pickIndex();
-      const [u, v, s] = work[i];
-      work.splice(i, 1);
-      return { n: nodes, edges: work, operation: { type: 'remove', u, v, sign: s } };
-    }
-
-    if (roll < 0.84) {
-      // Reverse one edge.
-      const i = pickIndex();
-      const [u, v, s] = work[i];
-      if (u === v || hasEdge(v, u)) return null;
-      work[i] = [v, u, s];
-      return { n: nodes, edges: work, operation: { type: 'reverse', from: u, to: v, sign: s } };
-    }
-
-    if (roll < 0.95) {
-      // Grow the chain: append a new output node fed by the old output.
-      if (nodes >= NATIVE_MAX_NODES) return null;
-      const oldOutput = nodes - 1;
-      nodes += 1;
-      const newOutput = nodes - 1;
-      const sign = rng() < 0.5 ? 1 : -1;
-      work.push([oldOutput, newOutput, sign]);
-      let extra = null;
-      if (work.length < NATIVE_MAX_EDGES && rng() < 0.35) {
-        const candidate = Math.floor(rng() * nodes);
-        if (candidate !== newOutput && !hasEdge(candidate, newOutput)) {
-          const extraSign = rng() < 0.5 ? 1 : -1;
-          work.push([candidate, newOutput, extraSign]);
-          extra = { u: candidate, v: newOutput, sign: extraSign };
-        }
-      }
-      return {
-        n: nodes,
-        edges: work,
-        operation: { type: 'grow', u: oldOutput, v: newOutput, sign, extra },
-      };
-    }
-
-    // Flip two edges.
-    const i = pickIndex();
-    let j = pickIndex();
-    for (let guard = 0; guard < 20 && j === i && work.length > 1; guard++) j = pickIndex();
-    const flipped = [];
-    work[i][2] *= -1;
-    flipped.push({ u: work[i][0], v: work[i][1], sign: work[i][2] });
-    if (j !== i) {
-      work[j][2] *= -1;
-      flipped.push({ u: work[j][0], v: work[j][1], sign: work[j][2] });
-    }
-    return { n: nodes, edges: work, operation: { type: 'flip-pair', edges: flipped } };
+    return mutateTopology(this.rng, n, edges);
   }
 
   /**
@@ -606,12 +619,16 @@ export class NativeEmergenceRun {
       composite: tiers.composite,
       frontier: tiers.frontier,
       maxGeneration: this.maxGeneration,
+      mode: this.mode,
+      seedsUsed: 1,
+      currentSeed: this.seed,
     };
   }
 
   toJSON({ generatedAt = null, pace = null } = {}) {
     return {
       run: NATIVE_RUN_ID,
+      mode: this.mode,
       sourceRule: 'delta_l_emergence_lab.py (ΔL Emergence Lab v0.1)',
       grouping: 'identical 20-step ΔL output trace at node n−1 after a unit impulse at node 0',
       seed: this.seed,
@@ -633,6 +650,260 @@ export class NativeEmergenceRun {
         generation: entry.generation,
         parentClassId: entry.parentClassId,
         operation: entry.operation,
+        firstSeed: entry.firstSeed,
+        seedCount: entry.seedCount,
+        testCount: entry.testCount,
+        firstTest: entry.firstTest,
+        examples: entry.examples.map((example) => ({
+          n: example.n,
+          edges: example.edges,
+          canonical: topologyText(example.edges),
+        })),
+      })),
+    };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Native sweep across consecutive seeds                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The same generative search, merged across consecutive seeds
+ * (startSeed, startSeed + 1, startSeed + 2, …).
+ *
+ * Every seed grows its own chain from the same five root topologies. Each seed
+ * is allowed up to `quota` globally new behaviour classes before the sweep
+ * moves on to the next seed. Classes are global: when a signature has already
+ * been found by an earlier seed, the class is kept and simply gains this seed
+ * in its seed count (such repeats do not use up the seed's quota). A topology
+ * is tested at most once across the whole sweep, so `testCount` counts distinct
+ * topologies and `tests` counts distinct tests.
+ */
+export class NativeEmergenceSweep {
+  constructor({ seed = NATIVE_DEFAULT_SEED, quota = NATIVE_SWEEP_SEED_QUOTA } = {}) {
+    this.mode = 'sweep';
+    this.seed = normalizeSeed(seed, NATIVE_DEFAULT_SEED);
+    this.baseSeed = this.seed;
+    this.quota = Math.max(1, Math.trunc(Number(quota)) || NATIVE_SWEEP_SEED_QUOTA);
+    this.classes = [];
+    this.bySignature = new Map();
+    this.testedKeys = new Set();
+    this.seedStates = [];
+    this.seedIndex = 0;
+    this.tests = 0;
+    this.attempts = 0;
+    this.rejected = 0;
+    this.duplicates = 0;
+    this.maxGeneration = 0;
+    this.changedIds = new Set();
+    this._activateNextSeed();
+    this.changedIds.clear();
+  }
+
+  get currentSeed() {
+    return this.seedStates[this.seedIndex]?.seed ?? this.seed;
+  }
+
+  get seedsUsed() {
+    return this.seedStates.length;
+  }
+
+  _nextSeedValue() {
+    let candidate =
+      this.seedStates.length === 0
+        ? this.seed
+        : (this.seedStates[this.seedStates.length - 1].seed + 1) >>> 0;
+    while (this.seedStates.some((state) => state.seed === candidate)) {
+      candidate = (candidate + 1) >>> 0;
+    }
+    return candidate;
+  }
+
+  _activateNextSeed() {
+    const seed = this._nextSeedValue();
+    const state = {
+      seed,
+      rng: mulberry32(seed),
+      founders: [],
+      seen: new Set(),
+      localCount: 0,
+    };
+    this.seedStates.push(state);
+    this.seedIndex = this.seedStates.length - 1;
+    NATIVE_ROOTS.forEach((root) => {
+      const edges = canonicalEdges(root.n, root.edges);
+      this._observe(
+        state,
+        root.n,
+        edges,
+        {
+          parent: null,
+          generation: 0,
+          operation: { type: 'root', rootId: root.rootId },
+        },
+        { root: true, countLocal: false },
+      );
+    });
+    return state;
+  }
+
+  _observe(state, n, edges, { parent, generation, operation }, { root = false, countLocal = true } = {}) {
+    const key = `${n}|${edges.map((edge) => edge.join(',')).join(';')}`;
+    const firstGlobalTest = !this.testedKeys.has(key);
+    if (firstGlobalTest) {
+      this.testedKeys.add(key);
+      this.tests += 1;
+    } else if (!root) {
+      this.duplicates += 1;
+    }
+
+    const simulation = simulateNetwork(n, edges, NATIVE_STEPS, 1);
+    const delta = simulation.deltaOut.map((value) => Math.round(value));
+    const signature = delta.join(',');
+    const localNew = !state.seen.has(signature);
+    let entry = this.bySignature.get(signature);
+    const created = localNew && !entry;
+
+    if (localNew) {
+      state.seen.add(signature);
+      if (!entry) {
+        const behavior = classifyTrace(delta);
+        entry = {
+          id: this.classes.length + 1,
+          signature,
+          referenceId: REFERENCE_BY_SIGNATURE.get(signature) ?? null,
+          delta,
+          accumulated: prefixSums(delta),
+          motif: motifOf(delta),
+          behavior,
+          generation,
+          parentClassId: parent ? parent.classId : null,
+          operation,
+          firstSeed: state.seed,
+          seedCount: 0,
+          seedSet: new Set(),
+          testCount: 0,
+          firstTest: this.tests,
+          examples: [],
+        };
+        this.classes.push(entry);
+        this.bySignature.set(signature, entry);
+        this.maxGeneration = Math.max(this.maxGeneration, generation);
+      }
+      entry.seedSet.add(state.seed);
+      entry.seedCount = entry.seedSet.size;
+      state.founders.push({ n, edges, classId: entry.id, generation });
+      if (countLocal && created) state.localCount += 1;
+      if (!created) this.changedIds.add(entry.id);
+    }
+
+    if (firstGlobalTest) {
+      entry.testCount += 1;
+      if (entry.examples.length < NATIVE_EXAMPLE_LIMIT) entry.examples.push({ n, edges });
+      if (!created) this.changedIds.add(entry.id);
+    }
+
+    return { entry, created, localNew, firstGlobalTest };
+  }
+
+  /**
+   * Advances the sweep until one globally new behaviour class is born (or
+   * maxAttempts is reached). Seeds rotate after `quota` globally new classes;
+   * activating a new seed re-observes the five roots and adds that seed to
+   * their seed counts.
+   */
+  nextClass({ maxAttempts = 400 } = {}) {
+    this.changedIds.clear();
+    for (let step = 0; step < maxAttempts; step++) {
+      let state = this.seedStates[this.seedIndex];
+      if (state.localCount >= this.quota) state = this._activateNextSeed();
+
+      this.attempts += 1;
+      const parent = state.founders[Math.floor(state.rng() * state.founders.length)];
+      const child = mutateTopology(state.rng, parent.n, parent.edges);
+      if (!child) {
+        this.rejected += 1;
+        continue;
+      }
+      const sorted = sortEdges(child.edges);
+      if (!isValidTopology(child.n, sorted)) {
+        this.rejected += 1;
+        continue;
+      }
+      const canonical = canonicalEdges(child.n, sorted);
+      const result = this._observe(state, child.n, canonical, {
+        parent,
+        generation: parent.generation + 1,
+        operation: child.operation,
+      });
+      if (result.created) return result.entry;
+    }
+    return null;
+  }
+
+  stats() {
+    const tiers = { familiar: 0, composite: 0, frontier: 0 };
+    let referenceHits = 0;
+    for (const entry of this.classes) {
+      tiers[entry.behavior.tier] += 1;
+      if (entry.referenceId !== null) referenceHits += 1;
+    }
+    return {
+      classes: this.classes.length,
+      tests: this.tests,
+      attempts: this.attempts,
+      rejected: this.rejected,
+      duplicates: this.duplicates,
+      uniqueTopologies: this.testedKeys.size,
+      referenceHits,
+      referenceTotal: NATIVE_REFERENCE_COUNT,
+      familiar: tiers.familiar,
+      composite: tiers.composite,
+      frontier: tiers.frontier,
+      maxGeneration: this.maxGeneration,
+      mode: this.mode,
+      seedsUsed: this.seedsUsed,
+      currentSeed: this.currentSeed,
+      startSeed: this.seed,
+      quota: this.quota,
+    };
+  }
+
+  toJSON({ generatedAt = null, pace = null } = {}) {
+    return {
+      run: NATIVE_RUN_ID,
+      mode: this.mode,
+      sourceRule: 'delta_l_emergence_lab.py (ΔL Emergence Lab v0.1)',
+      grouping: 'identical 20-step ΔL output trace at node n−1 after a unit impulse at node 0',
+      seed: this.seed,
+      startSeed: this.seed,
+      sweep: {
+        seedSequence: 'consecutive, +1 per rotation, unsigned 32-bit',
+        quotaPerSeed: this.quota,
+        seedsUsed: this.seedsUsed,
+        currentSeed: this.currentSeed,
+      },
+      pace,
+      generatedAt,
+      note:
+        'Generative app-level search merged across consecutive seeds. A seed only changes which candidate topologies are drawn and mutated; the local rule and the 20-step trace grouping are the same. Familiar/composite/frontier are relative to the built-in trace catalogue; this is not a proof of a new mathematical operation.',
+      stats: this.stats(),
+      classes: this.classes.map((entry) => ({
+        id: entry.id,
+        referenceId: entry.referenceId,
+        signature: entry.signature,
+        delta: entry.delta,
+        L: entry.accumulated,
+        motif: formatMotif(entry.motif),
+        motifPeriod: entry.motif.period,
+        motifRepeats: entry.motif.repeats,
+        behavior: entry.behavior,
+        generation: entry.generation,
+        parentClassId: entry.parentClassId,
+        operation: entry.operation,
+        firstSeed: entry.firstSeed,
+        seedCount: entry.seedCount,
         testCount: entry.testCount,
         firstTest: entry.firstTest,
         examples: entry.examples.map((example) => ({

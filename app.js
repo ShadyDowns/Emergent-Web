@@ -14,7 +14,9 @@ import {
   NATIVE_DEFAULT_SEED,
   NATIVE_REFERENCE_COUNT,
   NATIVE_STEPS,
+  NATIVE_SWEEP_SEED_QUOTA,
   NativeEmergenceRun,
+  NativeEmergenceSweep,
   formatMotif,
   formatSequence,
   topologyText,
@@ -58,6 +60,8 @@ const GUIDE_STEPS = ['step', 'inspect', 'preset'];
 const NATIVE_PACE_MS = { slow: 1600, normal: 950, fast: 460, rapid: 190 };
 const NATIVE_PACE_DEFAULT = 'normal';
 const NATIVE_FILTERS = ['all', 'familiar', 'composite', 'frontier', 'reference'];
+const NATIVE_MODES = ['sweep', 'single'];
+const NATIVE_MODE_DEFAULT = 'sweep';
 
 /**
  * Curated one-click examples. They are ordinary structures from the atlas,
@@ -168,6 +172,7 @@ const state = {
   heroView: null,
   native: {
     run: null,
+    mode: NATIVE_MODE_DEFAULT,
     running: true,
     pace: NATIVE_PACE_DEFAULT,
     timer: null,
@@ -495,19 +500,34 @@ function nativeHashParams() {
   return location.hash.startsWith('#emerge?') ? new URLSearchParams(location.hash.slice('#emerge?'.length)) : null;
 }
 
-function nativeShareUrl(seed, pace) {
+function nativeShareUrl(run, pace) {
   const params = new URLSearchParams();
-  params.set('seed', String(seed));
+  params.set('mode', run.mode === 'sweep' ? 'sweep' : 'single');
+  params.set('seed', String(run.seed));
   params.set('pace', pace);
   return `${location.origin}${location.pathname}${location.search}#emerge?${params.toString()}`;
 }
 
-function updateNativeHash(seed, pace) {
+function updateNativeHash(run, pace) {
+  const mode = run?.mode === 'sweep' ? 'sweep' : 'single';
+  const seed = run?.seed ?? NATIVE_DEFAULT_SEED;
   try {
-    history.replaceState(null, '', `#emerge?seed=${encodeURIComponent(seed)}&pace=${encodeURIComponent(pace)}`);
+    history.replaceState(
+      null,
+      '',
+      `#emerge?mode=${mode}&seed=${encodeURIComponent(seed)}&pace=${encodeURIComponent(pace)}`,
+    );
   } catch {
     /* file:// or sandboxed contexts can reject replaceState */
   }
+}
+
+function nativeModeFromHash(hash) {
+  const requested = hash?.get('mode');
+  if (NATIVE_MODES.includes(requested)) return requested;
+  // Older single-seed links (#emerge?seed=…&pace=…) carry no mode; keep them single.
+  if (hash?.has('seed') && requested === null) return 'single';
+  return NATIVE_MODE_DEFAULT;
 }
 
 async function copyText(text) {
@@ -539,6 +559,25 @@ function nativeTierLabel(tier) {
 
 function nativeFactor(value) {
   return value < 0 ? `−${Math.abs(value)}` : String(value);
+}
+
+function nativeIsSweep() {
+  return state.native.run?.mode === 'sweep';
+}
+
+/** "1 seed" / "3 seedy" / "12 seedů" (English: 1 seed / 3 seeds). */
+function nativeSeedsText(count) {
+  const n = Number(count) || 0;
+  if (i18n.lang === 'cs') {
+    if (n === 1) return i18n.t('emerge.seeds.one');
+    if (n >= 2 && n <= 4) return i18n.t('emerge.seeds.few', { count: n });
+    return i18n.t('emerge.seeds.many', { count: n });
+  }
+  return i18n.t(n === 1 ? 'emerge.seeds.one' : 'emerge.seeds.many', { count: n });
+}
+
+function nativeSeedChipHTML(entry) {
+  return `<span class="native-seed-chip mono" title="${esc(i18n.t('emerge.card.seedsTitle'))}">${esc(nativeSeedsText(entry.seedCount ?? 1))}</span>`;
 }
 
 function nativeSignedSign(sign) {
@@ -687,6 +726,7 @@ function nativeTierBadge(entry, { newest = false } = {}) {
       `<span class="tier-badge tier-reference" title="${esc(i18n.t('emerge.card.refTitle', { id: entry.referenceId }))}">${esc(i18n.t('emerge.card.ref', { id: entry.referenceId }))}</span>`,
     );
   }
+  if (nativeIsSweep()) bits.push(nativeSeedChipHTML(entry));
   return bits.join('');
 }
 
@@ -727,7 +767,7 @@ function nativeClassCardHTML(entry) {
         <ul class="native-example-list">${examples}</ul>
       </div>
       <footer class="native-card-foot">
-        <span class="mono tiny native-card-origin">${esc(nativeShortLineage(entry))} · ${esc(i18n.t('emerge.card.firstSeen', { n: entry.firstTest }))}</span>
+        <span class="mono tiny native-card-origin">${esc(nativeShortLineage(entry))} · ${esc(i18n.t('emerge.card.firstSeen', { n: entry.firstTest }))}${nativeIsSweep() ? ` · ${esc(i18n.t('emerge.card.firstSeed', { seed: entry.firstSeed }))}` : ''}</span>
         <button type="button" class="mini-btn wide" data-native-open-class="${entry.id}">${esc(i18n.t('emerge.card.open'))}</button>
       </footer>
     </article>`;
@@ -842,11 +882,19 @@ function renderNativeSpark(delta) {
 function renderNativeStage() {
   const entry = state.native.latest;
   if (!entry) return;
+  const sweep = nativeIsSweep();
   const tier = entry.behavior.tier;
   const tierElement = $('#native-now-tier');
   if (tierElement) {
     tierElement.className = `tier-badge tier-${tier}`;
     tierElement.textContent = nativeTierLabel(tier);
+  }
+  const seedChip = $('#native-now-seed');
+  if (seedChip) {
+    seedChip.hidden = !sweep;
+    seedChip.textContent = sweep ? nativeSeedsText(entry.seedCount) : '';
+    if (sweep) seedChip.title = i18n.t('emerge.card.seedsTitle');
+    else seedChip.removeAttribute('title');
   }
   const idElement = $('#native-now-id');
   if (idElement) idElement.textContent = `#${entry.id}`;
@@ -871,7 +919,11 @@ function renderNativeStage() {
   const lineageElement = $('#native-lineage');
   if (lineageElement) lineageElement.textContent = nativeLineageText(entry);
   const countElement = $('#native-now-count');
-  if (countElement) countElement.textContent = i18n.t('emerge.card.topologies', { count: entry.testCount });
+  if (countElement) {
+    countElement.textContent = sweep
+      ? i18n.t('emerge.now.countSweep', { count: entry.testCount, seed: entry.firstSeed })
+      : i18n.t('emerge.card.topologies', { count: entry.testCount });
+  }
   renderNativeGraph(example);
   renderNativeSpark(entry.delta);
 }
@@ -895,6 +947,23 @@ function renderNativeStats() {
   }
   setText('#native-stat-novelty', stats.tests ? `${Math.round((stats.classes / stats.tests) * 100)}%` : '—');
   setText('#native-stat-generation', stats.maxGeneration);
+  const sweep = stats.mode === 'sweep';
+  const statsGrid = $('#native-stats');
+  if (statsGrid) statsGrid.classList.toggle('is-sweep', sweep);
+  $$('[data-native-sweep-only]').forEach((element) => {
+    element.hidden = !sweep;
+  });
+  if (sweep) {
+    setText('#native-stat-seeds', stats.seedsUsed);
+    setText('#native-stat-current-seed', stats.currentSeed);
+    const seedsTile = $('#native-stat-seeds')?.closest('.native-stat');
+    if (seedsTile) {
+      seedsTile.title = i18n.t('emerge.stats.seedsTitle', {
+        quota: stats.quota ?? NATIVE_SWEEP_SEED_QUOTA,
+        start: stats.startSeed,
+      });
+    }
+  }
   const countBadge = $('#native-count-badge');
   if (countBadge) countBadge.textContent = String(stats.classes);
   const counts = {
@@ -919,8 +988,24 @@ function renderNativeStats() {
 function renderNativeControls() {
   const run = state.native.run;
   if (!run) return;
+  const sweep = run.mode === 'sweep';
   const toggle = $('#native-toggle-label');
   if (toggle) toggle.textContent = i18n.t(state.native.running ? 'emerge.controls.pause' : 'emerge.controls.resume');
+  $$('[data-native-mode]').forEach((button) => {
+    const active = button.dataset.nativeMode === run.mode;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  const algorithm = $('#native-algorithm');
+  if (algorithm) algorithm.textContent = i18n.t(sweep ? 'emerge.algorithm' : 'emerge.algorithmSingle');
+  const modeNote = $('#native-mode-note');
+  if (modeNote) {
+    modeNote.textContent = i18n.t(sweep ? 'emerge.modeNote.sweep' : 'emerge.modeNote.single', {
+      quota: run.quota ?? NATIVE_SWEEP_SEED_QUOTA,
+    });
+  }
+  const seedLabel = $('#native-seed-label');
+  if (seedLabel) seedLabel.textContent = i18n.t(sweep ? 'emerge.controls.baseSeed' : 'emerge.controls.seed');
   const seedInput = $('#native-seed');
   if (seedInput && document.activeElement !== seedInput) seedInput.value = String(run.seed);
   const paceSelect = $('#native-pace');
@@ -1038,10 +1123,13 @@ function setNativeRunning(flag) {
   renderNativeControls();
 }
 
-function startNativeRun({ seed, pace, updateUrl = false }) {
+function startNativeRun({ seed, pace, mode = state.native.mode, updateUrl = false }) {
   clearNativeTimer();
-  const run = new NativeEmergenceRun({ seed });
+  const nextMode = NATIVE_MODES.includes(mode) ? mode : NATIVE_MODE_DEFAULT;
+  const run =
+    nextMode === 'sweep' ? new NativeEmergenceSweep({ seed, quota: NATIVE_SWEEP_SEED_QUOTA }) : new NativeEmergenceRun({ seed });
   state.native.run = run;
+  state.native.mode = run.mode;
   state.native.running = true;
   state.native.pace = NATIVE_PACE_MS[pace] ? pace : NATIVE_PACE_DEFAULT;
   state.native.filter = 'all';
@@ -1051,7 +1139,9 @@ function startNativeRun({ seed, pace, updateUrl = false }) {
   state.native.latest = run.classes[run.classes.length - 1] ?? null;
   const seedInput = $('#native-seed');
   if (seedInput) seedInput.value = String(run.seed);
-  if (updateUrl) updateNativeHash(run.seed, state.native.pace);
+  const sortSelect = $('#native-sort');
+  if (sortSelect) sortSelect.value = 'newest';
+  if (updateUrl) updateNativeHash(run, state.native.pace);
   renderNativeAll();
   scheduleNativeTimer();
 }
@@ -1059,8 +1149,16 @@ function startNativeRun({ seed, pace, updateUrl = false }) {
 function applyNativeSeedInput() {
   const raw = $('#native-seed')?.value ?? '';
   const seed = normalizeSeed(raw, NATIVE_DEFAULT_SEED);
-  startNativeRun({ seed, pace: state.native.pace, updateUrl: true });
-  showToast(i18n.t('emerge.toast.seedStarted', { seed }));
+  const mode = state.native.run?.mode ?? state.native.mode;
+  startNativeRun({ seed, pace: state.native.pace, mode, updateUrl: true });
+  showToast(i18n.t(mode === 'sweep' ? 'emerge.toast.sweepSeedStarted' : 'emerge.toast.seedStarted', { seed }));
+}
+
+function switchNativeMode(mode) {
+  if (!NATIVE_MODES.includes(mode) || mode === state.native.run?.mode) return;
+  const seed = state.native.run?.seed ?? NATIVE_DEFAULT_SEED;
+  startNativeRun({ seed, pace: state.native.pace, mode, updateUrl: true });
+  showToast(i18n.t(mode === 'sweep' ? 'emerge.toast.modeSweep' : 'emerge.toast.modeSingle', { seed }));
 }
 
 function openNativeExample(classId, exampleIndex = 0) {
@@ -1069,7 +1167,7 @@ function openNativeExample(classId, exampleIndex = 0) {
   const example = entry?.examples[exampleIndex] ?? entry?.examples[0];
   if (!example) return;
   state.mode = 'network';
-  const seed = normalizeSeed(run.seed, state.network.seed);
+  const seed = normalizeSeed(entry.firstSeed ?? run.seed, state.network.seed);
   const controls = readControls();
   state.network.seed = seed;
   state.network.n = example.n;
@@ -1118,12 +1216,14 @@ function buildNativeMarkdown() {
   const run = state.native.run;
   if (!run) return '';
   const stats = run.stats();
+  const sweep = run.mode === 'sweep';
   const lines = [];
-  lines.push(`# ΔL Emergence Lab — ${i18n.t('emerge.export.mdTitle')}`);
+  lines.push(`# ΔL Emergence Lab — ${i18n.t(sweep ? 'emerge.export.sweepTitle' : 'emerge.export.mdTitle')}`);
   lines.push('');
   lines.push(
-    i18n.t('emerge.export.mdIntro', {
+    i18n.t(sweep ? 'emerge.export.sweepIntro' : 'emerge.export.mdIntro', {
       seed: run.seed,
+      seeds: stats.seedsUsed,
       classes: stats.classes,
       tests: stats.tests,
       hits: stats.referenceHits,
@@ -1147,6 +1247,9 @@ function buildNativeMarkdown() {
     lines.push(`* ${i18n.t('emerge.export.motif')}: \`${formatMotif(entry.motif)}\``);
     lines.push(`* ${i18n.t('emerge.export.behavior')}: ${nativeBehaviorText(entry.behavior)} (${nativeTierLabel(entry.behavior.tier)})`);
     lines.push(`* ${i18n.t('emerge.export.origin')}: ${nativeLineageText(entry)}`);
+    if (sweep) {
+      lines.push(`* ${i18n.t('emerge.export.seed')}: \`${entry.firstSeed}\` · ${nativeSeedsText(entry.seedCount)}`);
+    }
     lines.push(`* ${i18n.t('emerge.card.examples')}:`);
     lines.push('');
     entry.examples.forEach((example) => {
@@ -1160,7 +1263,8 @@ function buildNativeMarkdown() {
 function exportNativeMarkdown() {
   const run = state.native.run;
   if (!run) return;
-  downloadTextFile(`delta_l_native_run_${run.seed}.md`, buildNativeMarkdown(), 'text/markdown');
+  const prefix = run.mode === 'sweep' ? 'delta_l_native_sweep' : 'delta_l_native_run';
+  downloadTextFile(`${prefix}_${run.seed}.md`, buildNativeMarkdown(), 'text/markdown');
   showToast(i18n.t('emerge.toast.mdExported'));
 }
 
@@ -1168,25 +1272,33 @@ function exportNativeJson() {
   const run = state.native.run;
   if (!run) return;
   const payload = run.toJSON({ generatedAt: new Date().toISOString(), pace: state.native.pace });
-  downloadTextFile(`delta_l_native_run_${run.seed}.json`, `${JSON.stringify(payload, null, 2)}\n`, 'application/json');
+  const prefix = run.mode === 'sweep' ? 'delta_l_native_sweep' : 'delta_l_native_run';
+  downloadTextFile(`${prefix}_${run.seed}.json`, `${JSON.stringify(payload, null, 2)}\n`, 'application/json');
   showToast(i18n.t('emerge.toast.jsonExported'));
 }
 
 function setupEmerge() {
   const hash = nativeHashParams();
+  const mode = nativeModeFromHash(hash);
   const seed = hash?.has('seed') ? normalizeSeed(hash.get('seed'), NATIVE_DEFAULT_SEED) : NATIVE_DEFAULT_SEED;
   const pace = hash && NATIVE_PACE_MS[hash.get('pace')] ? hash.get('pace') : NATIVE_PACE_DEFAULT;
 
   $('#btn-native-toggle')?.addEventListener('click', () => setNativeRunning(!state.native.running));
   $('#btn-native-restart')?.addEventListener('click', () => {
     const run = state.native.run;
-    startNativeRun({ seed: run?.seed ?? NATIVE_DEFAULT_SEED, pace: state.native.pace, updateUrl: true });
-    showToast(i18n.t('emerge.toast.restarted'));
+    const currentMode = run?.mode ?? mode;
+    startNativeRun({ seed: run?.seed ?? NATIVE_DEFAULT_SEED, pace: state.native.pace, mode: currentMode, updateUrl: true });
+    showToast(i18n.t(currentMode === 'sweep' ? 'emerge.toast.sweepRestarted' : 'emerge.toast.restarted'));
   });
   $('#btn-native-new')?.addEventListener('click', () => {
     const nextSeed = (randomSeed() % 900000000) + 100000000;
-    startNativeRun({ seed: nextSeed, pace: state.native.pace, updateUrl: true });
-    showToast(i18n.t('emerge.toast.newRun', { seed: nextSeed }));
+    const currentMode = state.native.run?.mode ?? mode;
+    startNativeRun({ seed: nextSeed, pace: state.native.pace, mode: currentMode, updateUrl: true });
+    showToast(i18n.t(currentMode === 'sweep' ? 'emerge.toast.sweepNew' : 'emerge.toast.newRun', { seed: nextSeed }));
+  });
+  $('#native-mode')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-native-mode]');
+    if (button) switchNativeMode(button.dataset.nativeMode);
   });
   $('#btn-native-seed')?.addEventListener('click', applyNativeSeedInput);
   $('#native-seed')?.addEventListener('keydown', (event) => {
@@ -1200,7 +1312,7 @@ function setupEmerge() {
     state.native.pace = NATIVE_PACE_MS[nextPace] ? nextPace : NATIVE_PACE_DEFAULT;
     scheduleNativeTimer();
     const run = state.native.run;
-    if (run) updateNativeHash(run.seed, state.native.pace);
+    if (run) updateNativeHash(run, state.native.pace);
   });
   $('#native-sort')?.addEventListener('change', (event) => {
     const nextSort = ['newest', 'oldest', 'largest'].includes(event.target.value) ? event.target.value : 'newest';
@@ -1219,7 +1331,7 @@ function setupEmerge() {
   $('#btn-native-copy')?.addEventListener('click', async () => {
     const run = state.native.run;
     if (!run) return;
-    const ok = await copyText(nativeShareUrl(run.seed, state.native.pace));
+    const ok = await copyText(nativeShareUrl(run, state.native.pace));
     showToast(i18n.t(ok ? 'emerge.toast.linkCopied' : 'emerge.toast.linkFailed'));
   });
   $('#btn-native-md')?.addEventListener('click', exportNativeMarkdown);
@@ -1242,7 +1354,7 @@ function setupEmerge() {
   // Keep the address bar in step with the run, except while a #lab?/#atlas/#docs
   // style hash (or any other anchor) is what the visitor arrived on.
   const canWriteHash = !location.hash || location.hash.startsWith('#emerge');
-  startNativeRun({ seed, pace, updateUrl: canWriteHash });
+  startNativeRun({ seed, pace, mode, updateUrl: canWriteHash });
 }
 
 /* ================================================================== */
