@@ -104,17 +104,20 @@ První karta aplikace se po otevření stránky sama rozjede — není potřeba 
 
 ## Nastavení giscus (veřejná diskuze)
 
-1. V nastavení repozitáře zapněte **Discussions**.
-2. Nainstalujte aplikaci **giscus** na <https://github.com/apps/giscus> a udělte jí přístup k repozitáři.
-3. Na <https://giscus.app> zadejte repozitář, zvolte mapování (`pathname`) a kategorii diskuze.
-4. Zkopírujte vygenerované hodnoty a upravte konstantu `GISCUS_CONFIG` na začátku souboru `app.js`:
+Komentáře jsou pro repozitář `ShadyDowns/Emergent-Web` **už nakonfigurované** v `GISCUS_CONFIG` v `app.js` (`repoId`, kategorie `General` a její `categoryId`). Discussions jsou v repozitáři zapnuté. Zbývá jediný krok, který vyžaduje přihlášení správce repozitáře:
+
+1. Nainstalujte aplikaci **giscus** na <https://github.com/apps/giscus> → **Install** → vyberte účet `ShadyDowns` → **Only select repositories** → `Emergent-Web` → **Install**. (Aplikace potřebuje práva jen ke čtení a vytváření diskuzí; nic jiného nemění.)
+
+Po instalaci se komentáře v záložce **Diskuze** načtou samy při další návštěvě stránky, není potřeba nic dalšího publikovat. Dokud aplikace nainstalovaná není, giscus ve své oblasti zobrazí vlastní chybovou hlášku („giscus is not installed on this repository“).
+
+Kdybyste chtěli komentáře přesunout do jiné kategorie nebo jiného repozitáře, upravte konstantu `GISCUS_CONFIG` na začátku souboru `app.js`:
 
 ```js
 const GISCUS_CONFIG = {
-  repo: 'uzivatel/repozitar',     // např. 'shady/emergent-structures'
-  repoId: 'R_kgDO...',            // vygenerované repo ID
-  category: 'Announcements',      // název kategorie
-  categoryId: 'DIC_kwDO...',      // vygenerované category ID
+  repo: 'ShadyDowns/Emergent-Web',
+  repoId: 'R_kgDOWY6FUQ',             // ID repozitáře (z giscus.app / GitHub API)
+  category: 'General',                // název kategorie
+  categoryId: 'DIC_kwDOWY6FUc4DN58W', // ID kategorie
   mapping: 'pathname',
   strict: '0',
   reactionsEnabled: '1',
@@ -123,9 +126,9 @@ const GISCUS_CONFIG = {
 };
 ```
 
-5. Znovu publikujte.
+Použijte otevřenou kategorii (např. `General`), ne `Announcements` — do té mohou přispívat jen správci, takže by giscus nemohl zakládat diskuze.
 
-Dokud `repo` obsahuje výchozí řetězec `YOUR_GITHUB_USER/...` nebo chybí `repoId`/`categoryId`, aplikace giscus nenačte a zobrazí placeholder. Po vyplnění se načte skript `https://giscus.app/client.js` s příslušnými `data-*` atributy; odkaz na GitHub Discussions se aktualizuje na `https://github.com/<repo>/discussions`. Při přepnutí jazyka se giscus znovu inicializuje s `data-lang` (`en` / `cs`).
+Dokud `repo` obsahuje výchozí řetězec `YOUR_GITHUB_USER/...` nebo chybí `repoId`/`categoryId`, aplikace giscus vůbec nenačte a zobrazí jen vlastní návodovou kartu. Po vyplnění se načte skript `https://giscus.app/client.js` s příslušnými `data-*` atributy; odkaz na GitHub Discussions se aktualizuje na `https://github.com/<repo>/discussions`. Při přepnutí jazyka se giscus znovu inicializuje s `data-lang` (`en` / `cs`).
 
 ---
 

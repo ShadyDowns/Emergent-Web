@@ -36,15 +36,17 @@ import * as Atlas from './js/atlas.js';
 /* ================================================================== */
 
 /**
- * giscus configuration.
- * Replace these values with the identifiers generated at https://giscus.app
- * for your own public GitHub repository to enable public comments.
+ * giscus configuration for the public discussion tab.
+ * Identifiers belong to ShadyDowns/Emergent-Web (generated at https://giscus.app).
+ * Comments load only after the giscus GitHub App is installed on the repository
+ * (https://github.com/apps/giscus); until then giscus shows its own notice.
+ * `General` is an open category, so the giscus bot may create discussions in it.
  */
 const GISCUS_CONFIG = {
-  repo: 'YOUR_GITHUB_USER/emergent-structures',
-  repoId: '',
-  category: 'Announcements',
-  categoryId: '',
+  repo: 'ShadyDowns/Emergent-Web',
+  repoId: 'R_kgDOWY6FUQ',
+  category: 'General',
+  categoryId: 'DIC_kwDOWY6FUc4DN58W',
   mapping: 'pathname',
   strict: '0',
   reactionsEnabled: '1',
