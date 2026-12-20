@@ -11,6 +11,15 @@ import {
   serializeEdges,
 } from './js/math/delta-engine.js';
 import {
+  NATIVE_DEFAULT_SEED,
+  NATIVE_REFERENCE_COUNT,
+  NATIVE_STEPS,
+  NativeEmergenceRun,
+  formatMotif,
+  formatSequence,
+  topologyText,
+} from './js/math/emergence-run.js';
+import {
   V8D_ENGINE_ID,
   V8D_FRAMES,
   V8DEngine,
@@ -46,6 +55,9 @@ const GUIDE_STORAGE_KEY = 'esl.guide.v1';
 const SCAN_COUNT = 400;
 const MAX_EXPORT_HISTORY = 2000;
 const GUIDE_STEPS = ['step', 'inspect', 'preset'];
+const NATIVE_PACE_MS = { slow: 1600, normal: 950, fast: 460, rapid: 190 };
+const NATIVE_PACE_DEFAULT = 'normal';
+const NATIVE_FILTERS = ['all', 'familiar', 'composite', 'frontier', 'reference'];
 
 /**
  * Curated one-click examples. They are ordinary structures from the atlas,
@@ -154,6 +166,17 @@ const state = {
   graphView: null,
   frameView: null,
   heroView: null,
+  native: {
+    run: null,
+    running: true,
+    pace: NATIVE_PACE_DEFAULT,
+    timer: null,
+    filter: 'all',
+    sort: 'newest',
+    latest: null,
+    bornInView: null,
+    ticks: 0,
+  },
   network: {
     engine: null,
     source: 'generated',
@@ -366,7 +389,7 @@ function setupNavigation() {
     }
   });
 
-  const sections = ['lab', 'atlas', 'docs', 'discussion']
+  const sections = ['emerge', 'lab', 'atlas', 'docs', 'discussion']
     .map((id) => document.getElementById(id))
     .filter(Boolean);
   if ('IntersectionObserver' in window) {
@@ -391,7 +414,7 @@ function setupNavigation() {
   });
 
   window.addEventListener('hashchange', () => {
-    if (location.hash.startsWith('#lab?')) location.reload();
+    if (location.hash.startsWith('#lab?') || location.hash.startsWith('#emerge?')) location.reload();
   });
 }
 
@@ -417,6 +440,7 @@ function setupReveal() {
 
 function handleLanguageChange() {
   applyModeLabels();
+  renderNativeAll({ preserveFeedScroll: true });
   updatePlayButton();
   renderHud();
   renderTimeline();
@@ -461,6 +485,764 @@ function setupHero() {
   $('#hero-enter')?.addEventListener('click', () => {
     if (!prefersReducedMotion) setRunning(true);
   });
+}
+
+/* ================================================================== */
+/* Native emergence run                                               */
+/* ================================================================== */
+
+function nativeHashParams() {
+  return location.hash.startsWith('#emerge?') ? new URLSearchParams(location.hash.slice('#emerge?'.length)) : null;
+}
+
+function nativeShareUrl(seed, pace) {
+  const params = new URLSearchParams();
+  params.set('seed', String(seed));
+  params.set('pace', pace);
+  return `${location.origin}${location.pathname}${location.search}#emerge?${params.toString()}`;
+}
+
+function updateNativeHash(seed, pace) {
+  try {
+    history.replaceState(null, '', `#emerge?seed=${encodeURIComponent(seed)}&pace=${encodeURIComponent(pace)}`);
+  } catch {
+    /* file:// or sandboxed contexts can reject replaceState */
+  }
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    /* fall through to legacy copy */
+  }
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function nativeTierLabel(tier) {
+  return i18n.t(`emerge.tier.${tier}`);
+}
+
+function nativeFactor(value) {
+  return value < 0 ? `−${Math.abs(value)}` : String(value);
+}
+
+function nativeSignedSign(sign) {
+  return sign > 0 ? '+1' : '−1';
+}
+
+function nativeEdge(u, v) {
+  return `${u}→${v}`;
+}
+
+function nativeBehaviorText(info) {
+  const t = (key, vars) => i18n.t(key, vars);
+  switch (info.family) {
+    case 'zero':
+      return t('emerge.behavior.zero');
+    case 'impulse': {
+      const steps = info.index;
+      const value = info.value;
+      if (steps === 0) {
+        if (value === 1) return t('emerge.behavior.impulseDirect');
+        if (value === -1) return t('emerge.behavior.invertDirect');
+        return t('emerge.behavior.impulseScaled', { value: nativeFactor(value) });
+      }
+      if (value === 1) return t('emerge.behavior.delay', { steps });
+      if (value === -1) return t('emerge.behavior.delayedInvert', { steps });
+      return t('emerge.behavior.delayedScaled', { steps, value: nativeFactor(value) });
+    }
+    case 'constant':
+      return t('emerge.behavior.constant', { value: String(info.value) });
+    case 'periodic': {
+      const [a, b] = info.unit ?? [];
+      if (info.period === 2) {
+        if (a === 0 || b === 0) return t('emerge.behavior.period2Pulse');
+        if (a === -b) return t('emerge.behavior.period2Oscillation');
+      }
+      return t('emerge.behavior.periodic', { period: info.period });
+    }
+    case 'long-period':
+      return t('emerge.behavior.longPeriod', { period: info.period });
+    case 'geometric':
+      return t(
+        info.ratio < 0 ? 'emerge.behavior.geometricAlternating' : 'emerge.behavior.geometric',
+        { ratio: Math.abs(info.ratio) },
+      );
+    case 'linear':
+      return t('emerge.behavior.linear', { slope: String(info.slope), start: String(info.start) });
+    case 'quadratic':
+      return t('emerge.behavior.quadratic', { secondDiff: String(info.secondDiff) });
+    case 'finite':
+      return t('emerge.behavior.finite', { steps: info.transient });
+    case 'finite-long':
+      return t('emerge.behavior.finiteLong', { steps: info.transient });
+    case 'step':
+      return t('emerge.behavior.step', { steps: info.transient, period: info.period });
+    case 'transient':
+      return t('emerge.behavior.transient', { steps: info.transient, period: info.period });
+    case 'fibonacci':
+      return t('emerge.behavior.fibonacci');
+    case 'padovan':
+      return t('emerge.behavior.padovan');
+    case 'recurrence':
+      return t('emerge.behavior.recurrence', { order: info.order, coeffs: info.coeffs.join(', ') });
+    case 'sparse':
+      return t('emerge.behavior.sparse', { count: info.count });
+    default:
+      return t('emerge.behavior.frontier');
+  }
+}
+
+function nativeMutationText(entry) {
+  const op = entry.operation || {};
+  const t = (key, vars) => i18n.t(key, vars);
+  switch (op.type) {
+    case 'root':
+      return t('emerge.mutation.root', { name: i18n.t(`preset.${op.rootId}`) });
+    case 'flip':
+      return t('emerge.mutation.flip', { edge: nativeEdge(op.u, op.v), sign: nativeSignedSign(op.sign) });
+    case 'retarget':
+      return t('emerge.mutation.retarget', {
+        u: op.u,
+        from: op.from,
+        to: op.to,
+        sign: nativeSignedSign(op.sign),
+      });
+    case 'add':
+      return t('emerge.mutation.add', { edge: nativeEdge(op.u, op.v), sign: nativeSignedSign(op.sign) });
+    case 'remove':
+      return t('emerge.mutation.remove', { edge: nativeEdge(op.u, op.v), sign: nativeSignedSign(op.sign) });
+    case 'reverse':
+      return t('emerge.mutation.reverse', {
+        edge: nativeEdge(op.from, op.to),
+        sign: nativeSignedSign(op.sign),
+      });
+    case 'grow': {
+      let text = t('emerge.mutation.grow', { edge: nativeEdge(op.u, op.v), node: op.v, sign: nativeSignedSign(op.sign) });
+      if (op.extra) {
+        text += ` · ${t('emerge.mutation.add', {
+          edge: nativeEdge(op.extra.u, op.extra.v),
+          sign: nativeSignedSign(op.extra.sign),
+        })}`;
+      }
+      return text;
+    }
+    case 'flip-pair': {
+      const list = (op.edges ?? []).map((edge) => `${nativeEdge(edge.u, edge.v)} (${nativeSignedSign(edge.sign)})`).join(', ');
+      return t('emerge.mutation.flipPair', { list });
+    }
+    default:
+      return '';
+  }
+}
+
+function nativeLineageText(entry) {
+  const mutation = nativeMutationText(entry);
+  if (entry.parentClassId) {
+    return i18n.t('emerge.now.derived', { parent: entry.parentClassId, gen: entry.generation, mutation });
+  }
+  return i18n.t('emerge.now.ancestor', { mutation });
+}
+
+function nativeShortLineage(entry) {
+  if (entry.parentClassId) {
+    return i18n.t('emerge.card.lineage', { parent: entry.parentClassId, gen: entry.generation });
+  }
+  return i18n.t('emerge.card.ancestor');
+}
+
+function nativeValuesHTML(values) {
+  const inner = Array.from(values)
+    .map((value) => `<span class="seq-val ${toneFor(value)}">${esc(String(value))}</span>`)
+    .join('<span class="seq-comma">, </span>');
+  return `<span class="seq-bracket">[</span>${inner}<span class="seq-bracket">]</span>`;
+}
+
+function nativeMotifHTML(motif) {
+  return `${nativeValuesHTML(motif.unit)}${motif.periodic ? `<span class="seq-times"> × ${motif.repeats}</span>` : ''}`;
+}
+
+function nativeTierBadge(entry, { newest = false } = {}) {
+  const tier = entry.behavior.tier;
+  const bits = [];
+  if (newest) bits.push(`<span class="native-new">${esc(i18n.t('emerge.card.new'))}</span>`);
+  bits.push(`<span class="tier-badge tier-${tier}">${esc(nativeTierLabel(tier))}</span>`);
+  if (entry.referenceId !== null) {
+    bits.push(
+      `<span class="tier-badge tier-reference" title="${esc(i18n.t('emerge.card.refTitle', { id: entry.referenceId }))}">${esc(i18n.t('emerge.card.ref', { id: entry.referenceId }))}</span>`,
+    );
+  }
+  return bits.join('');
+}
+
+function nativeClassCardHTML(entry) {
+  const newest = state.native.latest?.id === entry.id;
+  const examples = entry.examples
+    .map(
+      (example, index) =>
+        `<li><button type="button" class="native-example mono" data-native-example-index="${index}" title="${esc(i18n.t('emerge.card.exampleTitle'))}">${esc(topologyText(example.edges))}</button></li>`,
+    )
+    .join('');
+  return `
+    <article class="native-card tier-${entry.behavior.tier}${newest ? ' is-new' : ''}" data-class-id="${entry.id}">
+      <header class="native-card-head">
+        <div class="native-card-badges">
+          <span class="native-card-number mono">${esc(i18n.t('emerge.card.class'))} ${entry.id}</span>
+          ${nativeTierBadge(entry, { newest })}
+        </div>
+        <span class="native-card-size mono">${esc(i18n.t('emerge.card.topologies', { count: entry.testCount }))}</span>
+      </header>
+      <p class="native-card-behavior">${esc(nativeBehaviorText(entry.behavior))}</p>
+      <div class="native-card-lines">
+        <div class="native-card-line">
+          <span class="native-seq-label mono">${esc(i18n.t('emerge.card.delta'))}</span>
+          <code class="native-seq">${nativeValuesHTML(entry.delta)}</code>
+        </div>
+        <div class="native-card-line">
+          <span class="native-seq-label mono">${esc(i18n.t('emerge.card.L'))}</span>
+          <code class="native-seq">${nativeValuesHTML(entry.accumulated)}</code>
+        </div>
+        <div class="native-card-line">
+          <span class="native-seq-label mono">${esc(i18n.t('emerge.card.motif'))}</span>
+          <code class="native-seq">${nativeMotifHTML(entry.motif)}</code>
+        </div>
+      </div>
+      <div class="native-card-examples">
+        <span class="mono tiny">${esc(i18n.t('emerge.card.examples'))}</span>
+        <ul class="native-example-list">${examples}</ul>
+      </div>
+      <footer class="native-card-foot">
+        <span class="mono tiny native-card-origin">${esc(nativeShortLineage(entry))} · ${esc(i18n.t('emerge.card.firstSeen', { n: entry.firstTest }))}</span>
+        <button type="button" class="mini-btn wide" data-native-open-class="${entry.id}">${esc(i18n.t('emerge.card.open'))}</button>
+      </footer>
+    </article>`;
+}
+
+function nativeMatchesFilter(entry) {
+  const filter = state.native.filter;
+  if (filter === 'all') return true;
+  if (filter === 'reference') return entry.referenceId !== null;
+  return entry.behavior.tier === filter;
+}
+
+function nativeSortClasses(classes) {
+  const list = classes.slice();
+  if (state.native.sort === 'oldest') list.sort((a, b) => a.id - b.id);
+  else if (state.native.sort === 'largest') list.sort((a, b) => b.testCount - a.testCount || a.id - b.id);
+  else list.sort((a, b) => b.id - a.id);
+  return list;
+}
+
+function nativeGraphPositions(n) {
+  const positions = new Map();
+  positions.set(0, { x: 52, y: 107 });
+  positions.set(n - 1, { x: 328, y: 107 });
+  const inner = n - 2;
+  const rows = {
+    1: [107],
+    2: [66, 148],
+    3: [46, 107, 168],
+    4: [36, 84, 130, 178],
+  };
+  const ys = rows[inner] ?? rows[1];
+  for (let i = 0; i < inner; i++) {
+    positions.set(i + 1, { x: 190 + (i % 2 === 0 ? -14 : 14), y: ys[i] });
+  }
+  return positions;
+}
+
+function quadPoint(a, c, b, t) {
+  const mt = 1 - t;
+  return {
+    x: mt * mt * a.x + 2 * mt * t * c.x + t * t * b.x,
+    y: mt * mt * a.y + 2 * mt * t * c.y + t * t * b.y,
+  };
+}
+
+function renderNativeGraph(example) {
+  const svg = $('#native-graph');
+  if (!svg || !example) return;
+  const { n, edges } = example;
+  const positions = nativeGraphPositions(n);
+  const hasReverse = (u, v) => edges.some(([a, b]) => a === v && b === u);
+  let edgeMarkup = '';
+  edges.forEach(([u, v, s], index) => {
+    const a = positions.get(u);
+    const b = positions.get(v);
+    if (!a || !b) return;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const bend = hasReverse(u, v) ? 27 : 8 + (index % 3) * 4;
+    const bendSign = index % 2 === 0 ? 1 : -1;
+    const c = { x: (a.x + b.x) / 2 + nx * bend * bendSign, y: (a.y + b.y) / 2 + ny * bend * bendSign };
+    const start = quadPoint(a, c, b, 0.2);
+    const end = quadPoint(a, c, b, 0.82);
+    const d = `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} Q ${c.x.toFixed(1)} ${c.y.toFixed(1)} ${end.x.toFixed(1)} ${end.y.toFixed(1)}`;
+    const marker = `native-arrow-${s > 0 ? 'pos' : 'neg'}`;
+    edgeMarkup += `<path class="native-edge ${s > 0 ? 'edge-pos' : 'edge-neg'}" d="${d}" marker-end="url(#${marker})" />`;
+  });
+  let nodeMarkup = '';
+  for (let i = 0; i < n; i++) {
+    const point = positions.get(i);
+    const terminal = i === 0 || i === n - 1;
+    nodeMarkup += `<g class="native-node${terminal ? ' is-terminal' : ''}"><circle cx="${point.x}" cy="${point.y}" r="${terminal ? 15 : 12.5}" /><text x="${point.x}" y="${point.y + 4}" text-anchor="middle">${i}</text></g>`;
+  }
+  svg.innerHTML = `
+    <defs>
+      <marker id="native-arrow-pos" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="arrow-pos" d="M 0 0 L 10 5 L 0 10 z" /></marker>
+      <marker id="native-arrow-neg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="arrow-neg" d="M 0 0 L 10 5 L 0 10 z" /></marker>
+    </defs>
+    ${edgeMarkup}
+    ${nodeMarkup}`;
+  svg.setAttribute(
+    'aria-label',
+    i18n.t('emerge.now.graphAria', { n, edges: edges.length, topology: topologyText(edges) }),
+  );
+}
+
+function renderNativeSpark(delta) {
+  const element = $('#native-spark');
+  if (!element) return;
+  const max = Math.max(1, ...delta.map((value) => Math.abs(value)));
+  const zeroY = 37;
+  const maxHeight = 25;
+  let bars = '';
+  delta.forEach((value, index) => {
+    const x = 4 + index * 15.7;
+    if (value === 0) {
+      bars += `<rect class="spark-zero" x="${x.toFixed(1)}" y="${zeroY - 1}" width="9" height="2" rx="1" />`;
+      return;
+    }
+    const height = Math.max(1.6, (Math.abs(value) / max) * maxHeight);
+    const y = value > 0 ? zeroY - height : zeroY;
+    bars += `<rect class="spark-bar ${value > 0 ? 'pos' : 'neg'}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="9" height="${height.toFixed(1)}" rx="2" />`;
+  });
+  element.innerHTML = `<svg viewBox="0 0 320 74" preserveAspectRatio="none" aria-hidden="true"><line class="spark-base" x1="0" y1="${zeroY}" x2="320" y2="${zeroY}" />${bars}</svg>`;
+  element.setAttribute('aria-label', i18n.t('emerge.now.sparkAria', { values: formatSequence(delta) }));
+}
+
+function renderNativeStage() {
+  const entry = state.native.latest;
+  if (!entry) return;
+  const tier = entry.behavior.tier;
+  const tierElement = $('#native-now-tier');
+  if (tierElement) {
+    tierElement.className = `tier-badge tier-${tier}`;
+    tierElement.textContent = nativeTierLabel(tier);
+  }
+  const idElement = $('#native-now-id');
+  if (idElement) idElement.textContent = `#${entry.id}`;
+  const behaviorElement = $('#native-now-behavior');
+  if (behaviorElement) behaviorElement.textContent = nativeBehaviorText(entry.behavior);
+  const example = entry.examples[0];
+  const metaElement = $('#native-now-meta');
+  if (metaElement && example) {
+    metaElement.textContent = i18n.t('emerge.now.meta', {
+      n: example.n,
+      edges: example.edges.length,
+      gen: entry.generation,
+      test: entry.firstTest,
+    });
+  }
+  const deltaElement = $('#native-now-delta');
+  if (deltaElement) deltaElement.innerHTML = nativeValuesHTML(entry.delta);
+  const lElement = $('#native-now-L');
+  if (lElement) lElement.innerHTML = nativeValuesHTML(entry.accumulated);
+  const motifElement = $('#native-now-motif');
+  if (motifElement) motifElement.innerHTML = nativeMotifHTML(entry.motif);
+  const lineageElement = $('#native-lineage');
+  if (lineageElement) lineageElement.textContent = nativeLineageText(entry);
+  const countElement = $('#native-now-count');
+  if (countElement) countElement.textContent = i18n.t('emerge.card.topologies', { count: entry.testCount });
+  renderNativeGraph(example);
+  renderNativeSpark(entry.delta);
+}
+
+function renderNativeStats() {
+  const run = state.native.run;
+  if (!run) return;
+  const stats = run.stats();
+  const setText = (selector, value) => {
+    const element = $(selector);
+    if (element) element.textContent = String(value);
+  };
+  setText('#native-stat-classes', stats.classes);
+  setText('#native-stat-tests', stats.tests);
+  setText('#native-stat-frontier', stats.frontier);
+  setText('#native-stat-reference', `${stats.referenceHits} / ${stats.referenceTotal}`);
+  const referenceElement = $('#native-stat-reference');
+  if (referenceElement) {
+    referenceElement.title = i18n.t('emerge.stats.referenceTitle', { total: stats.referenceTotal });
+    referenceElement.closest('.native-stat')?.setAttribute('title', referenceElement.title);
+  }
+  setText('#native-stat-novelty', stats.tests ? `${Math.round((stats.classes / stats.tests) * 100)}%` : '—');
+  setText('#native-stat-generation', stats.maxGeneration);
+  const countBadge = $('#native-count-badge');
+  if (countBadge) countBadge.textContent = String(stats.classes);
+  const counts = {
+    all: stats.classes,
+    familiar: stats.familiar,
+    composite: stats.composite,
+    frontier: stats.frontier,
+    reference: stats.referenceHits,
+  };
+  NATIVE_FILTERS.forEach((filter) => {
+    const element = $(`[data-native-count="${filter}"]`);
+    if (element) element.textContent = String(counts[filter] ?? 0);
+    const button = $(`[data-native-filter="${filter}"]`);
+    if (button) {
+      const active = state.native.filter === filter;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+  });
+}
+
+function renderNativeControls() {
+  const run = state.native.run;
+  if (!run) return;
+  const toggle = $('#native-toggle-label');
+  if (toggle) toggle.textContent = i18n.t(state.native.running ? 'emerge.controls.pause' : 'emerge.controls.resume');
+  const seedInput = $('#native-seed');
+  if (seedInput && document.activeElement !== seedInput) seedInput.value = String(run.seed);
+  const paceSelect = $('#native-pace');
+  if (paceSelect) paceSelect.value = state.native.pace;
+  const sortSelect = $('#native-sort');
+  if (sortSelect) sortSelect.value = state.native.sort;
+}
+
+function renderNativeFeed({ preserveScroll = false } = {}) {
+  const feed = $('#native-feed');
+  const run = state.native.run;
+  if (!feed || !run) return;
+  const scrollTop = preserveScroll ? feed.scrollTop : 0;
+  const items = nativeSortClasses(run.classes.filter(nativeMatchesFilter));
+  feed.innerHTML = items.map(nativeClassCardHTML).join('');
+  if (preserveScroll) feed.scrollTop = scrollTop;
+  const empty = $('#native-feed-empty');
+  if (empty) empty.hidden = items.length > 0;
+}
+
+function renderNativeAll({ preserveFeedScroll = false } = {}) {
+  if (!state.native.run) return;
+  renderNativeControls();
+  renderNativeStats();
+  renderNativeStage();
+  renderNativeFeed({ preserveScroll: preserveFeedScroll });
+}
+
+function updateNativeCard(entry) {
+  const feed = $('#native-feed');
+  if (!feed) return;
+  const existing = feed.querySelector(`[data-class-id="${entry.id}"]`);
+  if (!existing) return;
+  const template = document.createElement('template');
+  template.innerHTML = nativeClassCardHTML(entry).trim();
+  const fresh = template.content.firstElementChild;
+  if (fresh) existing.replaceWith(fresh);
+}
+
+function reorderNativeFeed() {
+  const feed = $('#native-feed');
+  const run = state.native.run;
+  if (!feed || !run) return;
+  const order = new Map(nativeSortClasses(run.classes).map((entry, index) => [entry.id, index]));
+  const nodes = Array.from(feed.children);
+  nodes.sort((a, b) => {
+    const ai = order.get(Number(a.dataset.classId)) ?? Number.MAX_SAFE_INTEGER;
+    const bi = order.get(Number(b.dataset.classId)) ?? Number.MAX_SAFE_INTEGER;
+    return ai - bi;
+  });
+  nodes.forEach((node) => feed.appendChild(node));
+}
+
+function syncNativeFeedAfterBirth(entry, previous) {
+  const feed = $('#native-feed');
+  const run = state.native.run;
+  if (!feed || !run) return;
+
+  if (previous && previous.id !== entry.id) updateNativeCard(previous);
+  run.changedIds.forEach((id) => {
+    if (id === entry.id || (previous && id === previous.id)) return;
+    const changed = run.classes[id - 1];
+    if (changed) updateNativeCard(changed);
+  });
+
+  if (nativeMatchesFilter(entry)) {
+    const template = document.createElement('template');
+    template.innerHTML = nativeClassCardHTML(entry).trim();
+    const node = template.content.firstElementChild;
+    if (node) {
+      if (state.native.sort === 'newest') feed.prepend(node);
+      else feed.appendChild(node);
+    }
+    const empty = $('#native-feed-empty');
+    if (empty) empty.hidden = true;
+  }
+  if (state.native.sort === 'largest') reorderNativeFeed();
+}
+
+function clearNativeTimer() {
+  if (state.native.timer !== null) {
+    clearInterval(state.native.timer);
+    state.native.timer = null;
+  }
+}
+
+function scheduleNativeTimer() {
+  clearNativeTimer();
+  if (!state.native.running || !state.native.run) return;
+  const ms = NATIVE_PACE_MS[state.native.pace] ?? NATIVE_PACE_MS[NATIVE_PACE_DEFAULT];
+  state.native.timer = setInterval(nativeTick, ms);
+}
+
+function nativeTick() {
+  const run = state.native.run;
+  if (!run || !state.native.running) return;
+  const previous = state.native.latest;
+  const entry = run.nextClass();
+  if (!entry) {
+    renderNativeStats();
+    return;
+  }
+  state.native.latest = entry;
+  state.native.bornInView = entry.id;
+  state.native.ticks += 1;
+  syncNativeFeedAfterBirth(entry, previous);
+  renderNativeStats();
+  renderNativeStage();
+}
+
+function setNativeRunning(flag) {
+  state.native.running = Boolean(flag);
+  if (state.native.running) scheduleNativeTimer();
+  else clearNativeTimer();
+  renderNativeControls();
+}
+
+function startNativeRun({ seed, pace, updateUrl = false }) {
+  clearNativeTimer();
+  const run = new NativeEmergenceRun({ seed });
+  state.native.run = run;
+  state.native.running = true;
+  state.native.pace = NATIVE_PACE_MS[pace] ? pace : NATIVE_PACE_DEFAULT;
+  state.native.filter = 'all';
+  state.native.sort = 'newest';
+  state.native.ticks = 0;
+  state.native.bornInView = null;
+  state.native.latest = run.classes[run.classes.length - 1] ?? null;
+  const seedInput = $('#native-seed');
+  if (seedInput) seedInput.value = String(run.seed);
+  if (updateUrl) updateNativeHash(run.seed, state.native.pace);
+  renderNativeAll();
+  scheduleNativeTimer();
+}
+
+function applyNativeSeedInput() {
+  const raw = $('#native-seed')?.value ?? '';
+  const seed = normalizeSeed(raw, NATIVE_DEFAULT_SEED);
+  startNativeRun({ seed, pace: state.native.pace, updateUrl: true });
+  showToast(i18n.t('emerge.toast.seedStarted', { seed }));
+}
+
+function openNativeExample(classId, exampleIndex = 0) {
+  const run = state.native.run;
+  const entry = run?.classes[classId - 1];
+  const example = entry?.examples[exampleIndex] ?? entry?.examples[0];
+  if (!example) return;
+  state.mode = 'network';
+  const seed = normalizeSeed(run.seed, state.network.seed);
+  const controls = readControls();
+  state.network.seed = seed;
+  state.network.n = example.n;
+  state.network.m = example.edges.length;
+  state.network.customEdges = { n: example.n, edges: example.edges.map((edge) => edge.slice()) };
+  state.network.impulse = 1;
+  $('#seed').value = String(seed);
+  $('#custom-edges').value = serializeEdges(example.edges);
+  initNetworkFromParams(
+    {
+      seed,
+      n: controls.n,
+      m: controls.m,
+      impulse: 1,
+      customEdges: { n: example.n, edges: example.edges },
+    },
+    { updateUrl: true },
+  );
+  state.network.n = example.n;
+  state.network.m = example.edges.length;
+  applyModeUI();
+  syncControlsToMode();
+  updateHash();
+  renderAll();
+  setStructureFeedback(i18n.t('structure.ok', { n: example.n, m: example.edges.length }));
+  showToast(i18n.t('toast.loaded'));
+  document.getElementById('lab')?.scrollIntoView({
+    behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    block: 'start',
+  });
+}
+
+function downloadTextFile(filename, text, mime) {
+  const blob = new Blob([text], { type: `${mime};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function buildNativeMarkdown() {
+  const run = state.native.run;
+  if (!run) return '';
+  const stats = run.stats();
+  const lines = [];
+  lines.push(`# ΔL Emergence Lab — ${i18n.t('emerge.export.mdTitle')}`);
+  lines.push('');
+  lines.push(
+    i18n.t('emerge.export.mdIntro', {
+      seed: run.seed,
+      classes: stats.classes,
+      tests: stats.tests,
+      hits: stats.referenceHits,
+      total: stats.referenceTotal,
+    }),
+  );
+  lines.push('');
+  lines.push(`> ${i18n.t('emerge.disclaimerTitle')}: ${i18n.t('emerge.disclaimer')}`);
+  lines.push('');
+  const sorted = run.classes.slice().sort((a, b) => b.testCount - a.testCount || a.id - b.id);
+  for (const entry of sorted) {
+    lines.push(
+      `## ${i18n.t('emerge.export.classHeading', {
+        id: entry.id,
+        count: entry.testCount,
+      })}${entry.referenceId !== null ? ` · ${i18n.t('emerge.card.ref', { id: entry.referenceId })}` : ''}`,
+    );
+    lines.push('');
+    lines.push(`* ${i18n.t('emerge.card.delta')}: \`${formatSequence(entry.delta)}\``);
+    lines.push(`* ${i18n.t('emerge.card.L')}: \`${formatSequence(entry.accumulated)}\``);
+    lines.push(`* ${i18n.t('emerge.export.motif')}: \`${formatMotif(entry.motif)}\``);
+    lines.push(`* ${i18n.t('emerge.export.behavior')}: ${nativeBehaviorText(entry.behavior)} (${nativeTierLabel(entry.behavior.tier)})`);
+    lines.push(`* ${i18n.t('emerge.export.origin')}: ${nativeLineageText(entry)}`);
+    lines.push(`* ${i18n.t('emerge.card.examples')}:`);
+    lines.push('');
+    entry.examples.forEach((example) => {
+      lines.push(`  * \`${topologyText(example.edges)}\``);
+    });
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+function exportNativeMarkdown() {
+  const run = state.native.run;
+  if (!run) return;
+  downloadTextFile(`delta_l_native_run_${run.seed}.md`, buildNativeMarkdown(), 'text/markdown');
+  showToast(i18n.t('emerge.toast.mdExported'));
+}
+
+function exportNativeJson() {
+  const run = state.native.run;
+  if (!run) return;
+  const payload = run.toJSON({ generatedAt: new Date().toISOString(), pace: state.native.pace });
+  downloadTextFile(`delta_l_native_run_${run.seed}.json`, `${JSON.stringify(payload, null, 2)}\n`, 'application/json');
+  showToast(i18n.t('emerge.toast.jsonExported'));
+}
+
+function setupEmerge() {
+  const hash = nativeHashParams();
+  const seed = hash?.has('seed') ? normalizeSeed(hash.get('seed'), NATIVE_DEFAULT_SEED) : NATIVE_DEFAULT_SEED;
+  const pace = hash && NATIVE_PACE_MS[hash.get('pace')] ? hash.get('pace') : NATIVE_PACE_DEFAULT;
+
+  $('#btn-native-toggle')?.addEventListener('click', () => setNativeRunning(!state.native.running));
+  $('#btn-native-restart')?.addEventListener('click', () => {
+    const run = state.native.run;
+    startNativeRun({ seed: run?.seed ?? NATIVE_DEFAULT_SEED, pace: state.native.pace, updateUrl: true });
+    showToast(i18n.t('emerge.toast.restarted'));
+  });
+  $('#btn-native-new')?.addEventListener('click', () => {
+    const nextSeed = (randomSeed() % 900000000) + 100000000;
+    startNativeRun({ seed: nextSeed, pace: state.native.pace, updateUrl: true });
+    showToast(i18n.t('emerge.toast.newRun', { seed: nextSeed }));
+  });
+  $('#btn-native-seed')?.addEventListener('click', applyNativeSeedInput);
+  $('#native-seed')?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      applyNativeSeedInput();
+    }
+  });
+  $('#native-pace')?.addEventListener('change', (event) => {
+    const nextPace = event.target.value;
+    state.native.pace = NATIVE_PACE_MS[nextPace] ? nextPace : NATIVE_PACE_DEFAULT;
+    scheduleNativeTimer();
+    const run = state.native.run;
+    if (run) updateNativeHash(run.seed, state.native.pace);
+  });
+  $('#native-sort')?.addEventListener('change', (event) => {
+    const nextSort = ['newest', 'oldest', 'largest'].includes(event.target.value) ? event.target.value : 'newest';
+    state.native.sort = nextSort;
+    renderNativeFeed({ preserveScroll: false });
+  });
+  $('#native-filters')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-native-filter]');
+    if (!button) return;
+    const nextFilter = button.dataset.nativeFilter;
+    if (!NATIVE_FILTERS.includes(nextFilter)) return;
+    state.native.filter = nextFilter;
+    renderNativeStats();
+    renderNativeFeed({ preserveScroll: false });
+  });
+  $('#btn-native-copy')?.addEventListener('click', async () => {
+    const run = state.native.run;
+    if (!run) return;
+    const ok = await copyText(nativeShareUrl(run.seed, state.native.pace));
+    showToast(i18n.t(ok ? 'emerge.toast.linkCopied' : 'emerge.toast.linkFailed'));
+  });
+  $('#btn-native-md')?.addEventListener('click', exportNativeMarkdown);
+  $('#btn-native-json')?.addEventListener('click', exportNativeJson);
+  $('#native-open-lab')?.addEventListener('click', () => {
+    const entry = state.native.latest;
+    if (entry) openNativeExample(entry.id, 0);
+  });
+  $('#native-feed')?.addEventListener('click', (event) => {
+    const exampleButton = event.target.closest('[data-native-example-index]');
+    if (exampleButton) {
+      const card = exampleButton.closest('[data-class-id]');
+      if (card) openNativeExample(Number(card.dataset.classId), Number(exampleButton.dataset.nativeExampleIndex));
+      return;
+    }
+    const openButton = event.target.closest('[data-native-open-class]');
+    if (openButton) openNativeExample(Number(openButton.dataset.nativeOpenClass), 0);
+  });
+
+  // Keep the address bar in step with the run, except while a #lab?/#atlas/#docs
+  // style hash (or any other anchor) is what the visitor arrived on.
+  const canWriteHash = !location.hash || location.hash.startsWith('#emerge');
+  startNativeRun({ seed, pace, updateUrl: canWriteHash });
 }
 
 /* ================================================================== */
@@ -2603,6 +3385,7 @@ function startSimulationLoop() {
 function boot() {
   i18n.init();
   setupNavigation();
+  setupEmerge();
   setupHero();
   setupLab();
   setupAtlas();
@@ -2610,6 +3393,12 @@ function boot() {
   setupReveal();
   i18n.onChange(handleLanguageChange);
   startSimulationLoop();
+  // A shared #lab?... link should open the laboratory itself, not the top.
+  if (parseHashParams()) {
+    requestAnimationFrame(() => {
+      document.getElementById('lab')?.scrollIntoView({ block: 'start' });
+    });
+  }
 }
 
 boot();

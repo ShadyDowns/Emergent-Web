@@ -26,7 +26,7 @@
     <script type="module" src="app.js"></script>
   </head>
   <body>
-    <a class="skip-link" href="#lab" data-i18n="common.skip"></a>
+    <a class="skip-link" href="#emerge" data-i18n="common.skip"></a>
     <div class="background-fx" aria-hidden="true"></div>
 
     <header class="site-header" id="site-header">
@@ -40,10 +40,11 @@
         </a>
 
         <nav class="site-nav" id="site-nav" aria-label="Primary">
-          <a href="#lab" data-nav="lab"><span class="mono">01</span><span data-i18n="nav.lab"></span></a>
-          <a href="#atlas" data-nav="atlas"><span class="mono">02</span><span data-i18n="nav.atlas"></span></a>
-          <a href="#docs" data-nav="docs"><span class="mono">03</span><span data-i18n="nav.docs"></span></a>
-          <a href="#discussion" data-nav="discussion"><span class="mono">04</span><span data-i18n="nav.discussion"></span></a>
+          <a href="#emerge" data-nav="emerge" class="is-active"><span class="mono">01</span><span data-i18n="nav.emerge"></span></a>
+          <a href="#lab" data-nav="lab"><span class="mono">02</span><span data-i18n="nav.lab"></span></a>
+          <a href="#atlas" data-nav="atlas"><span class="mono">03</span><span data-i18n="nav.atlas"></span></a>
+          <a href="#docs" data-nav="docs"><span class="mono">04</span><span data-i18n="nav.docs"></span></a>
+          <a href="#discussion" data-nav="discussion"><span class="mono">05</span><span data-i18n="nav.discussion"></span></a>
         </nav>
 
         <div class="header-actions">
@@ -75,9 +76,185 @@
       </div>
     </header>
 
-    <main>
+    <main id="top">
+      <!-- ============================== NATIVE RUN ============================== -->
+      <section id="emerge" class="section emerge-section" aria-labelledby="emerge-title">
+        <div class="container">
+          <header class="section-head emerge-head">
+            <span class="section-index mono" data-i18n="emerge.index"></span>
+            <h2 id="emerge-title" data-i18n="emerge.title"></h2>
+            <p class="section-lede" data-i18n="emerge.lede"></p>
+            <div class="algorithm-note">
+              <span class="live-dot"></span>
+              <span class="mono" data-i18n="emerge.algorithm"></span>
+            </div>
+          </header>
+
+          <div class="disclaimer emerge-disclaimer">
+            <span class="disclaimer-mark" aria-hidden="true">!</span>
+            <div>
+              <strong data-i18n="emerge.disclaimerTitle"></strong>
+              <p data-i18n="emerge.disclaimer"></p>
+            </div>
+          </div>
+
+          <div class="emerge-controls panel">
+            <div class="native-transport" role="group" aria-label="Native run controls">
+              <button type="button" class="btn btn-small btn-primary" id="btn-native-toggle">
+                <span id="native-toggle-label" data-i18n="emerge.controls.pause"></span>
+              </button>
+              <button type="button" class="btn btn-small btn-ghost" id="btn-native-restart" data-i18n="emerge.controls.restart"></button>
+              <button type="button" class="btn btn-small btn-ghost" id="btn-native-new" data-i18n="emerge.controls.newRun"></button>
+              <span class="native-control-sep" aria-hidden="true"></span>
+              <label class="native-field" for="native-seed">
+                <span class="mono" data-i18n="emerge.controls.seed"></span>
+                <input id="native-seed" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="24" />
+              </label>
+              <button type="button" class="btn btn-small btn-ghost" id="btn-native-seed" data-i18n="emerge.controls.useSeed"></button>
+              <label class="native-field" for="native-pace">
+                <span class="mono" data-i18n="emerge.controls.pace"></span>
+                <select id="native-pace">
+                  <option value="slow" data-i18n="emerge.pace.slow"></option>
+                  <option value="normal" data-i18n="emerge.pace.normal"></option>
+                  <option value="fast" data-i18n="emerge.pace.fast"></option>
+                  <option value="rapid" data-i18n="emerge.pace.rapid"></option>
+                </select>
+              </label>
+            </div>
+            <div class="native-export" role="group" aria-label="Native run link and export">
+              <button type="button" class="mini-btn wide" id="btn-native-copy" data-i18n="emerge.controls.copyLink"></button>
+              <button type="button" class="mini-btn wide" id="btn-native-md" data-i18n="emerge.controls.exportMd"></button>
+              <button type="button" class="mini-btn wide" id="btn-native-json" data-i18n="emerge.controls.exportJson"></button>
+            </div>
+          </div>
+
+          <div class="native-stats" id="native-stats" aria-label="Native run statistics">
+            <div class="native-stat">
+              <span class="native-stat-label mono" data-i18n="emerge.stats.classes"></span>
+              <strong id="native-stat-classes">0</strong>
+            </div>
+            <div class="native-stat">
+              <span class="native-stat-label mono" data-i18n="emerge.stats.tests"></span>
+              <strong id="native-stat-tests">0</strong>
+            </div>
+            <div class="native-stat">
+              <span class="native-stat-label mono" data-i18n="emerge.stats.frontier"></span>
+              <strong id="native-stat-frontier">0</strong>
+            </div>
+            <div class="native-stat">
+              <span class="native-stat-label mono" data-i18n="emerge.stats.reference"></span>
+              <strong id="native-stat-reference">0 / 30</strong>
+            </div>
+            <div class="native-stat">
+              <span class="native-stat-label mono" data-i18n="emerge.stats.novelty"></span>
+              <strong id="native-stat-novelty">—</strong>
+            </div>
+            <div class="native-stat">
+              <span class="native-stat-label mono" data-i18n="emerge.stats.generation"></span>
+              <strong id="native-stat-generation">0</strong>
+            </div>
+          </div>
+
+          <div class="emerge-grid">
+            <div class="native-stage panel" id="native-stage">
+              <div class="native-stage-head">
+                <div>
+                  <span class="mono small kicker" data-i18n="emerge.now.kicker"></span>
+                  <h3><span data-i18n="emerge.now.title"></span> <span id="native-now-id" class="gradient-text">#—</span></h3>
+                </div>
+                <span class="tier-badge" id="native-now-tier"></span>
+              </div>
+              <p class="native-now-behavior" id="native-now-behavior"></p>
+              <div class="native-now-meta mono" id="native-now-meta"></div>
+
+              <div class="native-visual">
+                <div class="native-graph-wrap">
+                  <span class="mono tiny native-graph-label" data-i18n="emerge.now.graphLabel"></span>
+                  <svg id="native-graph" class="native-graph" viewBox="0 0 380 214" role="img" aria-label=""></svg>
+                  <div class="native-legend mono" aria-hidden="true">
+                    <span><i class="legend-line pos"></i>+ΔL</span>
+                    <span><i class="legend-line neg"></i>−ΔL</span>
+                    <span><i class="legend-node"></i>0 → n−1</span>
+                  </div>
+                </div>
+                <div class="native-trace-col">
+                  <div class="native-spark-wrap">
+                    <span class="mono tiny" data-i18n="emerge.now.sparkLabel"></span>
+                    <div class="native-spark" id="native-spark" role="img" aria-label=""></div>
+                  </div>
+                  <div class="native-seq-row">
+                    <span class="native-seq-label mono" data-i18n="emerge.card.delta"></span>
+                    <code class="native-seq" id="native-now-delta"></code>
+                  </div>
+                  <div class="native-seq-row">
+                    <span class="native-seq-label mono" data-i18n="emerge.card.L"></span>
+                    <code class="native-seq" id="native-now-L"></code>
+                  </div>
+                  <div class="native-seq-row">
+                    <span class="native-seq-label mono" data-i18n="emerge.card.motif"></span>
+                    <code class="native-seq" id="native-now-motif"></code>
+                  </div>
+                </div>
+              </div>
+
+              <div class="native-lineage-wrap">
+                <span class="mono tiny" data-i18n="emerge.now.lineage"></span>
+                <p class="native-lineage" id="native-lineage"></p>
+              </div>
+
+              <div class="native-stage-foot">
+                <span class="native-now-count mono" id="native-now-count"></span>
+                <button type="button" class="btn btn-small btn-primary" id="native-open-lab">
+                  <span data-i18n="emerge.now.openLab"></span>
+                  <span aria-hidden="true">↘</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="native-feed-panel panel">
+              <div class="native-feed-head">
+                <div>
+                  <span class="mono small kicker" data-i18n="emerge.feed.kicker"></span>
+                  <h3><span data-i18n="emerge.feed.title"></span> <span class="native-count-badge mono" id="native-count-badge">0</span></h3>
+                </div>
+                <label class="native-field native-sort" for="native-sort">
+                  <span class="mono" data-i18n="emerge.sort.label"></span>
+                  <select id="native-sort">
+                    <option value="newest" data-i18n="emerge.sort.newest"></option>
+                    <option value="oldest" data-i18n="emerge.sort.oldest"></option>
+                    <option value="largest" data-i18n="emerge.sort.largest"></option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="filter-chips native-filters" id="native-filters" role="group" aria-label="Filter emerged classes">
+                <button type="button" data-native-filter="all" class="is-active" aria-pressed="true">
+                  <span data-i18n="emerge.filter.all"></span><span class="filter-count" data-native-count="all">0</span>
+                </button>
+                <button type="button" data-native-filter="familiar" aria-pressed="false">
+                  <span data-i18n="emerge.filter.familiar"></span><span class="filter-count" data-native-count="familiar">0</span>
+                </button>
+                <button type="button" data-native-filter="composite" aria-pressed="false">
+                  <span data-i18n="emerge.filter.composite"></span><span class="filter-count" data-native-count="composite">0</span>
+                </button>
+                <button type="button" data-native-filter="frontier" aria-pressed="false">
+                  <span data-i18n="emerge.filter.frontier"></span><span class="filter-count" data-native-count="frontier">0</span>
+                </button>
+                <button type="button" data-native-filter="reference" aria-pressed="false">
+                  <span data-i18n="emerge.filter.reference"></span><span class="filter-count" data-native-count="reference">0</span>
+                </button>
+              </div>
+
+              <p class="native-feed-note" data-i18n="emerge.feed.note"></p>
+              <div class="native-feed" id="native-feed"></div>
+              <p class="empty-state" id="native-feed-empty" hidden data-i18n="emerge.feed.empty"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- ============================== HERO ============================== -->
-      <section class="hero" id="top" aria-labelledby="hero-title">
+      <section class="hero" aria-labelledby="hero-title">
         <canvas id="hero-canvas" class="hero-canvas" aria-hidden="true"></canvas>
         <div class="hero-vignette" aria-hidden="true"></div>
 

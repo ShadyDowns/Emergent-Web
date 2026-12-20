@@ -5,7 +5,7 @@ Statická webová laboratoř a atlas struktur pro výzkum emergence z elementár
 - Repozitář: <https://github.com/ShadyDowns/Emergent-Web>
 - Živá verze (po zapnutí GitHub Pages): <https://shadydowns.github.io/Emergent-Web/>
 
-> **Výzkumná opatrnost.** Nejde o důkaz nové fyziky ani nové matematické operace. Oba simulační režimy jsou deterministické porty dodaných referenčních Python skriptů. Klasifikace `KNOWN / CANDIDATE / UNCLASSIFIED` vypovídá pouze o shodě s katalogem v tomto repozitáři.
+> **Výzkumná opatrnost.** Nejde o důkaz nové fyziky ani nové matematické operace. Oba simulační režimy jsou deterministické porty dodaných referenčních Python skriptů. Nativní běh na první kartě je aplikací vytvořený deterministický generátor postavený na stejném lokálním pravidle v0.1 (viz sekce *Nativní běh a přiložený výstup v0.2* níže); nejde o port skriptu v0.2, protože ten v dodaných podkladech není. Klasifikace `KNOWN / CANDIDATE / UNCLASSIFIED` i štítky nativního běhu vypovídají pouze o shodě s katalogem v tomto repozitáři.
 
 ---
 
@@ -41,6 +41,17 @@ Webový repozitář je již založený (`ShadyDowns/Emergent-Web`, branch `main`
 ---
 
 ## Co aplikace umí
+
+### Nativní běh (`#emerge`)
+
+První karta aplikace se po otevření stránky sama rozjede — není potřeba nic nastavovat.
+
+- **Deterministický generátor tříd:** vychází z pěti příkladů laboratoře (Delay line, Fan-out, Coincident sum, Cancellation, Oscillator) a z každé již objevené třídy odvozuje další topologii znaménkovou mutací (přepnutí polarity, přesměrování, přidání/odebrání/otočení hrany, prodloužení řetězce). Každá nová 20kroková stopa `ΔL` na výstupu `n−1` (vstupní impulz na uzlu 0) se stane novou behaviorální třídou a zároveň základem pro další odvození. Rané třídy jsou proto známé průběhy, později přibývají složené a na hranici katalogu.
+- **Formát tříd:** číslo třídy, počet topologií v tomto běhu, `ΔL`, kumulativní `L`, nejkratší opakující se motiv (nebo celá stopa, pokud se přesně neopakuje) a příklady topologií zapsané `0 -+→ 1 | 2 --→ 3`. Stejný zápis jako v přiloženém výstupu `Behaviorální ekvivalence.txt`.
+- **Třídění relativně ke katalogu:** `Známé` (impuls, zpoždění, konstanta, krátké periody, geometrický/lineární/kvadratický průběh, krátká konečná odezva, Fibonacciho typ), `Složené` (delší periody, dlouhé přechody, lineární rekurence malého řádu) a `Na hranici` (v tomto katalogu bez kompaktního popisu). Štítek `Reference #N` znamená přesnou shodu `ΔL` se třídou N z přiloženého výstupu.
+- **Ovládání:** Pause/Resume, Restart (stejný seed), Nový běh, vlastní seed, tempo (Klidné / Normální / Rychlé / Svižné), kopírování odkazu na běh, export do Markdownu (stejný formát jako attachment) a JSON.
+- **Propojení s laboratoří:** tlačítko „Otevřít v laboratoři“ nebo kliknutí na příklad topologie načte danou strukturu do laboratoře jako vlastní strukturu a přesune na `#lab`.
+- **Odkaz na běh:** `#emerge?seed=20260826&pace=normal`; stejný seed a tempo dají vždy stejný průběh. Výchozí seed je `20260826`.
 
 ### Laboratoř (`#lab`)
 
@@ -127,9 +138,17 @@ Dokud `repo` obsahuje výchozí řetězec `YOUR_GITHUB_USER/...` nebo chybí `re
 
 Další kontext (teorie, výsledky) je v původní dokumentaci `Reference/Delta L - první experimenty/Delta_L_V8D_ucelena_dokumentace_v01.md`, která také není součástí tohoto webového repozitáře.
 
+### Nativní běh a přiložený výstup v0.2
+
+- Přiložený soubor `Behaviorální ekvivalence.txt` je **výstup** běhu ΔL Emergence Lab v0.2 (30 tříd, 1043 topologií, řazeno podle velikosti třídy). Samotný skript v0.2 se v dodaných podkladech nenašel — k dispozici jsou verze v0.1, v0.3/v0.4 a novější.
+- Nativní běh proto není portem neexistujícího skriptu: je to aplikací vytvořený deterministický generátor, který používá stejné lokální pravidlo jako v0.1 (`simulateNetwork` v `delta-engine.js`) a stejný způsob seskupení podle přesné shody 20krokové stopy `ΔL` jako v0.3.
+- Třicet stop `ΔL` z přiloženého výstupu je vloženo do `js/math/emergence-run.js` (`REFERENCE_CLASSES`) pouze pro rozpoznání shody (`Reference #N`); generátor z nich netvoří topologie.
+- Pokusy o odvození jsou deterministické přes `mulberry32(seed)`; stejný seed a stejná verze kódu dají identickou posloupnost tříd. To je reprodukovatelnost běhu, nikoli důkaz nové matematické operace. Markdown export odpovídá formátu přiloženého výstupu (třídy seřazené podle počtu topologií).
+
 **Důležité meze:**
 
 - Verze **v0.11** (růst topologie) a **v0.12** (prostředí a závislost na cestě) nejsou součástí této aplikace; dokumentace je zmiňuje jen jako kontext.
+- Štítky nativního běhu `Známé / Složené / Na hranici` jsou posudky vůči malému vestavěnému katalogu stop; `Na hranici` znamená „tento katalog pro stopu nemá kompaktní popis“, nikoli „matematicky neznámé“.
 - Klasifikace `KNOWN` znamená **přesnou shodu topologie** s ověřeným motivem a shodu jeho výstupního chování. Nejde o důkaz, že motiv je „základní operací“ matematiky.
 - `CANDIDATE` je heuristicky zvýrazněná struktura k dalšímu zkoumání, nikoli objev.
 - `UNCLASSIFIED` znamená pouze „v tomto katalogu není shoda“. Katalog je malý a neúplný.
@@ -140,6 +159,7 @@ Další kontext (teorie, výsledky) je v původní dokumentaci `Reference/Delta 
 | Soubor | Odpovědnost |
 | --- | --- |
 | `js/math/delta-engine.js` | Čisté matematické jádro sítě: `NetworkEngine`, `simulateNetwork`, `analyzeNetwork`, `generateGraph`, klasifikace, layout, DSL parser, geometrie hran. Bez DOM. |
+| `js/math/emergence-run.js` | Deterministický nativní běh: kanonizace topologií, znaménkové mutace, klasifikace stop, motivy, 30 referenčních signatur z přiloženého výstupu. Bez DOM. |
 | `js/math/v8d-engine.js` | Čisté matematické jádro V8D: `V8DEngine`, `findRichV8DSeed`, analýza period/intersekcí. Bez DOM. |
 | `js/viz/camera.js` | 2D kamera (svět ↔ obrazovka, zoom k bodu, pan, fit). |
 | `js/viz/graph-view.js` | Vykreslování sítě na canvas, pulzy, průniky, cykly, interakce, ambientní režim pro hero. |
@@ -165,6 +185,8 @@ Matematika je tak oddělená od vykreslování: oba engine moduly neznají DOM a
 #lab?mode=network&n=3&m=2&seed=20260826&custom=0%3E1%3A%2B%3B1%3E2%3A%2B&speed=4
 #lab?mode=network&n=4&m=6&seed=20260826&custom=0%3E1%3A%2B%3B...&speed=4
 #lab?mode=v8d&c=6&len=10&wI=1&chi=0&eta=1&seed=20260826&speed=4
+# nativní běh (první karta)
+#emerge?seed=20260826&pace=normal
 ```
 
 - Po načtení odkazu aplikace obnoví režim, parametry, vlastní strukturu i rychlost. (V režimu V8D se ze zadaného seedu deterministicky hledá „bohatý“ seed; výsledek je pro stejný vstup vždy stejný.)
@@ -178,7 +200,7 @@ Matematika je tak oddělená od vykreslování: oba engine moduly neznají DOM a
 
 ```text
 .
-├── index.html                     # jednostránková aplikace (hero, lab, atlas, docs, discussion)
+├── index.html                     # jednostránková aplikace (emerge, hero, lab, atlas, docs, discussion)
 ├── style.css                      # vizuální systém, responzivita, reduced-motion
 ├── app.js                         # aplikační logika a propojení modulů
 ├── package.json                   # ESM + npm run serve
@@ -190,6 +212,7 @@ Matematika je tak oddělená od vykreslování: oba engine moduly neznají DOM a
 │   ├── i18n.js                    # překladový engine
 │   ├── math/
 │   │   ├── delta-engine.js        # síťový model v0.1 (čisté jádro)
+│   │   ├── emergence-run.js       # deterministický nativní běh a klasifikace stop
 │   │   └── v8d-engine.js          # relační rámce V8D v0.10 (čisté jádro)
 │   ├── viz/
 │   │   ├── camera.js              # 2D kamera
@@ -233,9 +256,11 @@ Worker v `js/worker/analysis-worker.js` přijímá `{ type: 'scan', seed, count 
 
 ```powershell
 node --check js/math/delta-engine.js
+node --check js/math/emergence-run.js
 node --check js/math/v8d-engine.js
 node --check app.js
 node --input-type=module -e "import('./js/math/delta-engine.js').then(m => console.log(m.ENGINE_ID, m.normalizeSeed('42')))"
+node --input-type=module -e "import('./js/math/emergence-run.js').then(m => { const r = new m.NativeEmergenceRun({ seed: 20260826 }); for (let i = 0; i < 20; i++) r.nextClass(); console.log(JSON.stringify(r.stats())); })"
 ```
 
 ---
