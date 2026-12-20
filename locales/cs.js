@@ -82,8 +82,11 @@ const cs = {
   'lab.v8dHint': 'Každý segment nese znaménko a jednu z 24 orientací lokálního rámce. Pole H spojuje sousedy, průniky a chiralitu.',
   'lab.seed': 'Seed',
   'lab.apply': 'Použít',
-  'lab.seedHint': 'Stejný seed + stejné parametry + stejná verze = identický běh.',
+  'lab.seedHint': 'Používá se pro generované struktury a rámce V8D. Připravené příklady na něm nezávisí.',
   'lab.applyParams': 'Použít parametry',
+  'lab.generatorTitle': 'Vygenerovat náhodnou strukturu ze seedu',
+  'lab.generatorHint': 'Použije uzly, hrany a seed výše. Nahradí strukturu zapsanou v textovém poli.',
+  'lab.generate': 'Vygenerovat strukturu',
   'lab.copyLink': 'Zkopírovat odkaz na experiment',
   'lab.export': 'Export JSON',
   'lab.exportJson': 'Exportovat výsledky jako JSON',
@@ -123,6 +126,72 @@ const cs = {
   'lab.previewLabel': 'NÁHLED HISTORIE · krok {step} z {total}',
   'lab.quiescent': 'UTICHLO',
   'lab.noMetrics': 'Nejsou dostupná žádná měření.',
+
+  /* ---------------- quick-start guide ---------------- */
+  'guide.kicker': 'RYCHLÝ START · 3 KROKY',
+  'guide.title': 'Jak laboratoř funguje',
+  'guide.intro':
+    'Síť uzlů a šipek se znaménkem. Jeden KROK posune všechny pulzy najednou: každý uzel pošle svou hodnotu po odchozích šipkách a uzly, které dostanou víc hodnot, je sečtou. Nic není náhodné.',
+  'guide.fullDocs': 'Přečíst celé vysvětlení',
+  'guide.hide': 'Skrýt průvodce',
+  'guide.button': 'Průvodce',
+  'guide.progress': 'Hotovo {done} / {total}',
+  'guide.progressComplete': 'Vše hotovo — zkoumej dál',
+  'guide.step1.title': 'Pošli signál',
+  'guide.step1.text': 'Stiskni KROK. Impulz +1 opustí IN a vydá se po šipkách.',
+  'guide.step1.action': 'Udělat krok',
+  'guide.step2.title': 'Nahlédni do uzlu',
+  'guide.step2.text': 'Vyber uzel a uvidíš jeho příchozí a odchozí hrany, aktuální ΔL a kumulované L.',
+  'guide.step2.action': 'Vybrat výstup',
+  'guide.step3.title': 'Vyzkoušej smyčku',
+  'guide.step3.text': 'Načti oscilátor se zápornou zpětnou vazbou. Pulz začne kroužit a nezmizí.',
+  'guide.step3.action': 'Spustit oscilátor',
+
+  /* ---------------- live "what is happening" strip ---------------- */
+  'now.kicker': 'CO SE PRÁVĚ DĚJE',
+  'now.output': 'Výstupní ΔL',
+  'now.accumulated': 'Kumulované L',
+  'now.changed': 'Změněné segmenty',
+  'now.intersections': 'Průniky',
+  'now.atStart':
+    'Krok 0: vstupní uzel IN drží impulz +1. Stiskni KROK nebo START a vydá se po šipkách.',
+  'now.atNode': 'Krok {step}: signál je v {nodes}.',
+  'now.nodePair': '{name} {value}',
+  'now.quiet':
+    'Krok {step}: neputuje žádný signál — všechny pulzy opustily síť. Zkus RESET nebo jiný příklad.',
+  'now.cycle': 'Stav se opakuje s periodou {period}.',
+  'now.preview':
+    'Náhled historie · krok {step}: díváš se na síť, jak vypadala v tomto kroku. Tlačítkem „Zpět na živý běh“ se vrátíš.',
+  'now.v8dStart':
+    'Krok 0: rámce V8D jsou připravené. Každý KROK přepočítá všechny segmenty podle sousedů a lokálního pole H.',
+  'now.v8dStep':
+    'Krok {step}: změněné segmenty {changed}; průniky {intersections}.',
+  'now.v8dCycle': 'Konfigurace rámců se opakuje s periodou {period}.',
+
+  /* ---------------- known examples ---------------- */
+  'preset.try': 'Vyzkoušej známý příklad',
+  'preset.hint': 'Každý příklad načte hotovou strukturu. Stiskni KROK nebo START a sleduj ji.',
+  'preset.delay': 'Zpožďovací linka',
+  'preset.fanout': 'Větvení (kopie)',
+  'preset.sum': 'Souběžný součet',
+  'preset.cancellation': 'Vyrušení',
+  'preset.oscillator': 'Oscilátor',
+  'preset.active': 'Právě načteno',
+  'preset.flow.delay': 'IN → n1 → OUT',
+  'preset.flow.fanout': 'IN → n1, OUT',
+  'preset.flow.sum': 'IN → n1,n2 → OUT',
+  'preset.flow.cancellation': 'IN → ±1 → OUT',
+  'preset.flow.oscillator': 'IN → n1 → OUT ↺',
+  'preset.desc.delay': 'Přímý řetěz IN → n1 → OUT. Impulz +1 dorazí do OUT ve druhém kroku.',
+  'preset.desc.fanout': 'IN se rozdvojí do n1 a OUT. Obě větve dostanou +1 ve stejném kroku.',
+  'preset.desc.sum': 'IN se rozdvojí do n1 a n2, které se slijí do OUT. OUT dostane +1 + 1 = +2.',
+  'preset.desc.cancellation':
+    'IN se rozdvojí na větev +1 a větev −1, které se slijí do OUT. Příspěvky se vyruší, takže OUT zůstane 0.',
+  'preset.desc.oscillator':
+    'IN napájí n1 → OUT a OUT se záporným znaménkem posílá signál zpět do n1. Výstup střídá 0, +1, 0, −1… napořád.',
+  'toast.presetApplied': 'Načteno: {name}. Stiskni KROK nebo START a sleduj ji.',
+  'toast.presetRun': 'Načteno: {name}. Pulz teď krouží v uzavřené smyčce — pro zkoumání stiskni PAUZA.',
+  'toast.generated': 'Ze seedu byla vygenerována nová náhodná struktura.',
 
   /* ---------------- status words ---------------- */
   'status.ready': 'PŘIPRAVENO',
@@ -301,7 +370,7 @@ const cs = {
   'atlas.index': '02 / ATLAS',
   'atlas.title': 'Atlas matematických struktur',
   'atlas.lede':
-    'Katalog motivů pozorovaných v elementárních ΔL systémech. Každá položka zaznamenává topologii, chování vstupu a výstupu a stav klasifikace.',
+    'Katalog motivů pozorovaných v elementárních ΔL systémech. Každá položka zaznamenává topologii, chování vstupu a výstupu a stav klasifikace. Tlačítkem Načíst otevřeš kteroukoli položku přímo v laboratoři.',
   'atlas.disclaimerTitle': 'Nepřítomnost v atlasu není objev.',
   'atlas.disclaimer':
     'Stavy vypovídají o tomto katalogu, nejsou matematickým důkazem. ZNÁMÁ znamená přesnou ověřenou shodu s katalogizovaným motivem. KANDIDÁT znamená, že si chování zaslouží další analýzu. NEKLASIFIKOVÁNO znamená jen to, že nebyla nalezena žádná katalogová shoda. Před jakýmkoli závěrem porovnej chování i tvar.',

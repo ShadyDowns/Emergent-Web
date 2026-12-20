@@ -45,12 +45,16 @@ Webový repozitář je již založený (`ShadyDowns/Emergent-Web`, branch `main`
 ### Laboratoř (`#lab`)
 
 - **START / PAUSE / STEP / RESET / RANDOM** a rychlost 0,5–16 kroků za sekundu.
+- **Průvodce rychlým startem** (3 kroky: Udělat krok → Podívat se dovnitř uzlu → Vyzkoušet smyčku): zvýrazňuje další doporučenou akci, ukazuje postup a na konci nabídne volné zkoumání. Skrývá se tlačítkem i křížkem, znovu se otevře tlačítkem **GUIDE** v liště plátna. Stav se pamatuje v `localStorage` (`esl.guide.v1`).
+- **Připravené příklady** (zavřený seznam známých struktur): Delay line (výchozí struktura `0>1:+;1>2:+`), Fan-out (kopie), Coincident sum, Cancellation a Oscillator. Každý příklad načte hotovou topologii a zobrazí, co dělá; právě načtený příklad je označený a popsán pod seznamem. Aplikace sama pozná, když vlastní struktura odpovídá některému příkladu.
+- **Generátor náhodné struktury** (ve výchozím stavu sbalený): jezdce uzly/hrany popisují jen generátor a **Generate** z nich vytvoří novou strukturu ze seedu; **RANDOM** mění jen počáteční podmínky (seed) a ponechává velikosti z generátoru. Připravené příklady na seedu nezávisí.
+- **Co se právě děje** nad HUD: lidsky popíše aktuální krok (kde je signál, kolik je výstupní ΔL a kumulované L, případně kdy se stav opakuje) v režimu ΔL Network i V8D Frames.
+- **Seed** je ve vlastním poli před parametry, takže Enter v něm nespouští generování.
 - Klávesa **Space** provede jeden elementární krok (mimo textová pole, checkboxy a selecty).
 - **Dva režimy mechanismu:**
   - **ΔL Network v0.1** — orientovaná síť uzlů a hran se znaménkem `+1 / −1`, vstupní impulz na uzlu 0, výstup na posledním uzlu.
   - **V8D Frames v0.10** — relační model 3–6 řetězců na diskrétní mřížce, 24 orientací lokálního rámce, 6 polarit a pole `H`.
 - **Vlastní počáteční struktura** zadaná DSL zápisem, např. `0>1:+; 1>2:-; 2>1:+`. Uzel 0 je vstup, nejvyšší index výstup. Chyby jsou hlášeny srozumitelně (prázdný vstup, nečitelný token, nedosažitelný výstup, rozsah uzlů).
-- **Parametry běhu** (uzly, hrany, řetězce, délka, `wI`, `χ`, `η`, seed) a jejich okamžité použití.
 - **Interaktivní plátno:** pan, zoom, pinch, výběr uzlu / segmentu řetězce, hover tooltip, dvojklik = přizpůsobení. V režimu V8D navíc rotace tažením a `Shift+tažením` posun.
 - **Historie kroků:** kliknutím na krok se zobrazí historický snímek (náhled) včetně varovného banneru; tlačítko **Back to live** vrátí živý běh. Reset obnoví přesný počáteční stav.
 - **Inspektor:** klasifikace s odůvodněním a štítky, měření (větvení, slučování, cesty, cyklus, perioda, citlivost, skóre…), detail vybraného uzlu/segmentu a tlačítka pro uložení do atlasu a export.
@@ -64,7 +68,7 @@ Webový repozitář je již založený (`ShadyDowns/Emergent-Web`, branch `main`
 - Filtry podle stavu, fulltextové hledání (ID, název, hrany, štítky).
 - **Detail** v modálním okně: topologie, chování vstup→výstup, ΔL reprezentace, prvních 24 kroků výstupu a kumulovaného `L`, zdroj, seed.
 - **Porovnání dvou struktur** (`Compare`): behaviorální podobnost, překryv hran, shoda periody a stavu, verdikt. Porovnává se vždy topologie **i** funkční chování.
-- **Načtení do laboratoře** (`Load`), mazání uložených položek.
+- **Načtení do laboratoře** (`Load`, jako první a hlavní tlačítko karty) u všech položek včetně statického katalogu, mazání uložených položek.
 - **AUTO-SCAN** spouští těžké skenování v **Web Workeru** (`js/worker/analysis-worker.js`): deterministicky generuje stovky kandidátních grafů, deduplikuje je podle kanonické reprezentace a vrací nejzajímavější `CANDIDATE` grafy. Worker importuje pouze čisté matematické jádro, takže neblokuje UI.
 
 ### Dokumentace (`#docs`)
@@ -157,12 +161,14 @@ Matematika je tak oddělená od vykreslování: oba engine moduly neznají DOM a
 - Sdílený odkaz kóduje parametry do hashe:
 
 ```text
-#lab?mode=network&n=6&m=9&seed=20260826&speed=4
+# výchozí struktura po otevření bez hashe (Two-step delay) se do odkazu uloží jako vlastní struktura
+#lab?mode=network&n=3&m=2&seed=20260826&custom=0%3E1%3A%2B%3B1%3E2%3A%2B&speed=4
 #lab?mode=network&n=4&m=6&seed=20260826&custom=0%3E1%3A%2B%3B...&speed=4
 #lab?mode=v8d&c=6&len=10&wI=1&chi=0&eta=1&seed=20260826&speed=4
 ```
 
 - Po načtení odkazu aplikace obnoví režim, parametry, vlastní strukturu i rychlost. (V režimu V8D se ze zadaného seedu deterministicky hledá „bohatý“ seed; výsledek je pro stejný vstup vždy stejný.)
+- Bez hashe (první návštěva) se laboratoř otevře s příkladem **Two-step delay** (`n=3`, 2 hrany), ne s náhodným grafem z generátoru. Jezdce generátoru zůstávají na výchozích hodnotách (6 uzlů / 9 hran), dokud je nepoužijete tlačítkem **Generate**; sdílený odkaz s `custom=` je při načtení nepřepisuje.
 - Export JSON obsahuje schéma `emergent-structures-lab/export/1`, čas exportu, jazyk, režim, rychlost, engine ID, zdroj algoritmu, seed, parametry, příznak zkrácené historie, kompletní stav/ historii kroků (u sítě `history`, u V8D okna snímků) a analyticko-klasifikační data. Historie se při exportu omezuje na posledních 2000 kroků.
 - Reset vrací engine do přesného počátečního stavu (znovu vytvořený graf ze stejného seedu, resp. reset V8D).
 

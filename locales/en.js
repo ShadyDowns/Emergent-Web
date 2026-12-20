@@ -82,8 +82,11 @@ const en = {
   'lab.v8dHint': 'Each segment holds a sign and one of 24 local frame orientations. The field H combines neighbours, intersections and chirality.',
   'lab.seed': 'Seed',
   'lab.apply': 'Apply',
-  'lab.seedHint': 'Same seed + same parameters + same version = identical run.',
+  'lab.seedHint': 'Used for generated structures and V8D frames. The prepared examples do not depend on it.',
   'lab.applyParams': 'Apply parameters',
+  'lab.generatorTitle': 'Generate a random structure from seed',
+  'lab.generatorHint': 'Uses the nodes, edges and seed above. It replaces the structure written in the text field.',
+  'lab.generate': 'Generate structure',
   'lab.copyLink': 'Copy experiment link',
   'lab.export': 'Export JSON',
   'lab.exportJson': 'Export results as JSON',
@@ -123,6 +126,72 @@ const en = {
   'lab.previewLabel': 'HISTORY PREVIEW · step {step} of {total}',
   'lab.quiescent': 'QUIESCENT',
   'lab.noMetrics': 'No measurements available.',
+
+  /* ---------------- quick-start guide ---------------- */
+  'guide.kicker': 'QUICK START · 3 STEPS',
+  'guide.title': 'How the laboratory works',
+  'guide.intro':
+    'A network of nodes and signed arrows. One STEP moves every pulse at once: each node sends its value along its outgoing arrows, and nodes that receive several values add them up. Nothing is random.',
+  'guide.fullDocs': 'Read the full explanation',
+  'guide.hide': 'Hide guide',
+  'guide.button': 'Guide',
+  'guide.progress': '{done} / {total} done',
+  'guide.progressComplete': 'All steps done — explore freely',
+  'guide.step1.title': 'Run the signal',
+  'guide.step1.text': 'Press STEP once. The +1 impulse leaves IN and travels along the arrows.',
+  'guide.step1.action': 'Run one step',
+  'guide.step2.title': 'Look inside a node',
+  'guide.step2.text': 'Select a node to see its incoming and outgoing edges, current ΔL and accumulated L.',
+  'guide.step2.action': 'Inspect output',
+  'guide.step3.title': 'Try a loop',
+  'guide.step3.text': 'Load the negative-feedback oscillator. The pulse starts circling and never dies out.',
+  'guide.step3.action': 'Run oscillator',
+
+  /* ---------------- live "what is happening" strip ---------------- */
+  'now.kicker': 'WHAT IS HAPPENING NOW',
+  'now.output': 'Output ΔL',
+  'now.accumulated': 'Accumulated L',
+  'now.changed': 'Changed segments',
+  'now.intersections': 'Intersections',
+  'now.atStart':
+    'Step 0: the input node IN holds the impulse +1. Press STEP or START and it will travel along the arrows.',
+  'now.atNode': 'Step {step}: signal is at {nodes}.',
+  'now.nodePair': '{name} {value}',
+  'now.quiet':
+    'Step {step}: no signal is travelling — every pulse has left the network. Try RESET or load another example.',
+  'now.cycle': 'The state repeats with period {period}.',
+  'now.preview':
+    'History preview · step {step}: you are looking at the network as it was at this step. Use “Back to live” to return.',
+  'now.v8dStart':
+    'Step 0: V8D frames are ready. Each STEP re-evaluates every segment from its neighbours and the local field H.',
+  'now.v8dStep':
+    'Step {step}: changed segments {changed}; intersections {intersections}.',
+  'now.v8dCycle': 'The frame configuration repeats with period {period}.',
+
+  /* ---------------- known examples ---------------- */
+  'preset.try': 'Try a known example',
+  'preset.hint': 'Each example loads a complete structure. Press STEP or START to watch it.',
+  'preset.delay': 'Delay line',
+  'preset.fanout': 'Fan-out (copy)',
+  'preset.sum': 'Coincident sum',
+  'preset.cancellation': 'Cancellation',
+  'preset.oscillator': 'Oscillator',
+  'preset.active': 'Currently loaded',
+  'preset.flow.delay': 'IN → n1 → OUT',
+  'preset.flow.fanout': 'IN → n1, OUT',
+  'preset.flow.sum': 'IN → n1,n2 → OUT',
+  'preset.flow.cancellation': 'IN → ±1 → OUT',
+  'preset.flow.oscillator': 'IN → n1 → OUT ↺',
+  'preset.desc.delay': 'A straight chain IN → n1 → OUT. The +1 impulse reaches OUT on the second step.',
+  'preset.desc.fanout': 'IN splits into n1 and OUT. Both branches receive +1 on the same step.',
+  'preset.desc.sum': 'IN splits into n1 and n2, which merge into OUT. OUT receives +1 + 1 = +2.',
+  'preset.desc.cancellation':
+    'IN splits into a +1 branch and a −1 branch that merge into OUT. The contributions cancel, so OUT stays 0.',
+  'preset.desc.oscillator':
+    'IN feeds n1 → OUT, and OUT feeds back into n1 with a minus sign. The output alternates 0, +1, 0, −1… forever.',
+  'toast.presetApplied': 'Loaded: {name}. Press STEP or START to watch it.',
+  'toast.presetRun': 'Loaded: {name}. The pulse now circles in a closed loop — press PAUSE to inspect it.',
+  'toast.generated': 'New random structure generated from the seed.',
 
   /* ---------------- status words ---------------- */
   'status.ready': 'READY',
@@ -301,7 +370,7 @@ const en = {
   'atlas.index': '02 / ATLAS',
   'atlas.title': 'Atlas of mathematical structures',
   'atlas.lede':
-    'A catalogue of motifs observed in elementary ΔL systems. Each entry records its topology, its input/output behaviour and the status of its classification.',
+    'A catalogue of motifs observed in elementary ΔL systems. Each entry records its topology, its input/output behaviour and the status of its classification. Use Load to open any entry directly in the laboratory.',
   'atlas.disclaimerTitle': 'Absence from the atlas is not a discovery.',
   'atlas.disclaimer':
     'Statuses are statements about this catalogue, not mathematical proof. KNOWN means an exact verified match with a catalogued motif. CANDIDATE means the behaviour merits further analysis. UNCLASSIFIED means only that no catalogued match was found. Compare behaviour as well as shape before drawing any conclusion.',

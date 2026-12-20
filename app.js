@@ -42,8 +42,102 @@ const GISCUS_CONFIG = {
 };
 
 const STORAGE_LANG_KEY = 'esl.lang.v1';
+const GUIDE_STORAGE_KEY = 'esl.guide.v1';
 const SCAN_COUNT = 400;
 const MAX_EXPORT_HISTORY = 2000;
+const GUIDE_STEPS = ['step', 'inspect', 'preset'];
+
+/**
+ * Curated one-click examples. They are ordinary structures from the atlas,
+ * written in the same edge format as the structure editor, so nothing about
+ * the simulation changes — they only give a first-time visitor a readable
+ * starting point.
+ */
+const NETWORK_PRESETS = [
+  {
+    id: 'delay',
+    n: 3,
+    nameKey: 'preset.delay',
+    flowKey: 'preset.flow.delay',
+    descKey: 'preset.desc.delay',
+    edges: [
+      [0, 1, 1],
+      [1, 2, 1],
+    ],
+  },
+  {
+    id: 'fanout',
+    n: 3,
+    nameKey: 'preset.fanout',
+    flowKey: 'preset.flow.fanout',
+    descKey: 'preset.desc.fanout',
+    edges: [
+      [0, 1, 1],
+      [0, 2, 1],
+    ],
+  },
+  {
+    id: 'sum',
+    n: 4,
+    nameKey: 'preset.sum',
+    flowKey: 'preset.flow.sum',
+    descKey: 'preset.desc.sum',
+    edges: [
+      [0, 1, 1],
+      [0, 2, 1],
+      [1, 3, 1],
+      [2, 3, 1],
+    ],
+  },
+  {
+    id: 'cancellation',
+    n: 4,
+    nameKey: 'preset.cancellation',
+    flowKey: 'preset.flow.cancellation',
+    descKey: 'preset.desc.cancellation',
+    edges: [
+      [0, 1, 1],
+      [0, 2, -1],
+      [1, 3, 1],
+      [2, 3, 1],
+    ],
+  },
+  {
+    id: 'oscillator',
+    n: 3,
+    nameKey: 'preset.oscillator',
+    flowKey: 'preset.flow.oscillator',
+    descKey: 'preset.desc.oscillator',
+    edges: [
+      [0, 1, 1],
+      [1, 2, 1],
+      [2, 1, -1],
+    ],
+  },
+];
+
+function defaultGuideState() {
+  return { hidden: false, done: { step: false, inspect: false, preset: false } };
+}
+
+function loadGuideState() {
+  const fallback = defaultGuideState();
+  try {
+    const raw = localStorage.getItem(GUIDE_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return {
+      hidden: Boolean(parsed?.hidden),
+      done: {
+        step: Boolean(parsed?.done?.step),
+        inspect: Boolean(parsed?.done?.inspect),
+        preset: Boolean(parsed?.done?.preset),
+      },
+    };
+  } catch {
+    return fallback;
+  }
+}
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -56,6 +150,7 @@ const state = {
   running: false,
   speed: 4,
   preview: null,
+  guide: loadGuideState(),
   graphView: null,
   frameView: null,
   heroView: null,
@@ -67,6 +162,7 @@ const state = {
     m: 9,
     impulse: 1,
     customEdges: null,
+    presetId: null,
     analysis: null,
     classification: null,
     selectedNode: null,
@@ -182,6 +278,64 @@ function showToast(message) {
   }, 3400);
 }
 
+function saveGuideState() {
+  try {
+    localStorage.setItem(GUIDE_STORAGE_KEY, JSON.stringify(state.guide));
+  } catch {
+    /* storage may be unavailable; the guide still works for this session */
+  }
+}
+
+function renderGuide() {
+  const guide = $('#lab-guide');
+  const toggle = $('#btn-guide');
+  if (!guide || !toggle) return;
+  const { hidden, done } = state.guide;
+  guide.hidden = hidden;
+  toggle.classList.toggle('is-active', !hidden);
+  toggle.setAttribute('aria-expanded', String(!hidden));
+
+  const nextStep = GUIDE_STEPS.find((id) => !done[id]);
+  let completed = 0;
+  GUIDE_STEPS.forEach((id, index) => {
+    const item = guide.querySelector(`[data-guide-step="${id}"]`);
+    if (!item) return;
+    const isDone = Boolean(done[id]);
+    if (isDone) completed += 1;
+    item.classList.toggle('is-done', isDone);
+    const check = item.querySelector('.guide-check');
+    if (check) check.textContent = isDone ? '✓' : String(index + 1);
+    const action = item.querySelector('[data-guide-action]');
+    if (action) {
+      const isNext = id === nextStep;
+      action.classList.toggle('btn-primary', isNext);
+      action.classList.toggle('btn-ghost', !isNext);
+      action.setAttribute('aria-current', isNext ? 'step' : 'false');
+    }
+  });
+
+  const progress = $('#guide-progress');
+  if (progress) {
+    progress.textContent =
+      completed === GUIDE_STEPS.length
+        ? i18n.t('guide.progressComplete')
+        : i18n.t('guide.progress', { done: completed, total: GUIDE_STEPS.length });
+  }
+}
+
+function setGuideHidden(hidden) {
+  state.guide.hidden = Boolean(hidden);
+  saveGuideState();
+  renderGuide();
+}
+
+function markGuide(step) {
+  if (!state.guide.done || !(step in state.guide.done) || state.guide.done[step]) return;
+  state.guide.done[step] = true;
+  saveGuideState();
+  renderGuide();
+}
+
 /* ================================================================== */
 /* Navigation, language, reveal                                        */
 /* ================================================================== */
@@ -269,6 +423,8 @@ function handleLanguageChange() {
   renderInspector();
   renderSelection();
   renderAtlas();
+  renderPresetChips();
+  renderGuide();
   refreshScanStatus();
   hideTooltip();
   updateGiscus(true);
@@ -415,6 +571,9 @@ function initNetworkFromParams(
       source: 'generated',
     });
   }
+  const preset = customEdges
+    ? (NETWORK_PRESETS.find((item) => serializeEdges(item.edges) === serializeEdges(customEdges.edges))?.id ?? null)
+    : null;
   const analysis = engine.analyze(DEFAULT_ANALYSIS_STEPS);
   const classification = classifyNetwork(analysis);
 
@@ -428,6 +587,7 @@ function initNetworkFromParams(
     m: customEdges ? customEdges.edges.length : safeM,
     impulse,
     customEdges: customEdges ? { n: customEdges.n, edges: customEdges.edges.map((e) => e.slice()) } : null,
+    presetId: preset,
     source: engine.source,
     selectedNode: null,
   };
@@ -528,8 +688,12 @@ function syncRangeOutputs() {
 function syncControlsToMode() {
   if (state.mode === 'network') {
     $('#seed').value = state.network.seed;
-    $('#param-nodes').value = clampInt(state.network.n, 3, 8);
-    $('#param-edges').value = clampInt(state.network.m, 2, 12);
+    // When a curated or hand-written structure is loaded, the node/edge sliders
+    // keep describing the random generator instead of the loaded structure.
+    if (state.network.source === 'generated' || !state.network.customEdges) {
+      $('#param-nodes').value = clampInt(state.network.n, 3, 8);
+      $('#param-edges').value = clampInt(state.network.m, 2, 12);
+    }
   } else {
     $('#seed').value = state.v8d.seed;
     $('#param-chains').value = clampInt(state.v8d.chains, 3, 6);
@@ -670,6 +834,7 @@ function doStep() {
   renderTimeline();
   renderInspector();
   renderSelection();
+  if (state.mode === 'network') markGuide('step');
 }
 
 function resetExperiment({ silent = false } = {}) {
@@ -714,6 +879,7 @@ function applyParamsFromControls({ silent = false } = {}) {
     state.network.customEdges = null;
     $('#custom-edges').value = '';
     clearStructureFeedback();
+    $('#generator-details').open = true;
     initNetworkFromParams({
       seed: controls.seed,
       n: controls.n,
@@ -734,32 +900,32 @@ function applyParamsFromControls({ silent = false } = {}) {
   syncControlsToMode();
   updateHash();
   renderAll();
-  if (!silent) showToast(i18n.t('toast.paramsApplied'));
+  if (!silent) showToast(i18n.t(state.mode === 'network' ? 'toast.generated' : 'toast.paramsApplied'));
 }
 
 function randomizeExperiment() {
   const seed = randomSeed();
+  const controls = readControls();
+  state.speed = controls.speed;
   if (state.mode === 'network') {
-    const network = state.network;
-    network.seed = seed;
-    network.customEdges = null;
+    state.network.customEdges = null;
     $('#custom-edges').value = '';
     clearStructureFeedback();
     initNetworkFromParams({
       seed,
-      n: network.n,
-      m: network.m,
+      n: controls.n,
+      m: controls.m,
       impulse: 1,
       customEdges: null,
     });
   } else {
     initV8D({
       seed,
-      chains: state.v8d.chains,
-      length: state.v8d.length,
-      wI: state.v8d.wI,
-      chi: state.v8d.chi,
-      eta: state.v8d.eta,
+      chains: controls.chains,
+      length: controls.length,
+      wI: controls.wI,
+      chi: controls.chi,
+      eta: controls.eta,
     });
   }
   syncControlsToMode();
@@ -853,8 +1019,8 @@ function applyCustomStructure() {
     const parsed = parseEdgeDSL(textarea.value);
     if (state.mode !== 'network') setMode('network');
     const controls = readControls();
-    state.network.n = clampInt(parsed.n, 3, 8);
-    state.network.m = clampInt(parsed.edges.length, 2, 12);
+    state.network.n = parsed.n;
+    state.network.m = parsed.edges.length;
     state.network.customEdges = { n: parsed.n, edges: parsed.edges };
     initNetworkFromParams({
       seed: controls.seed,
@@ -883,6 +1049,106 @@ function applyCustomStructure() {
 }
 
 /* ================================================================== */
+/* Laboratory — curated examples and guide actions                     */
+/* ================================================================== */
+
+function renderPresetChips() {
+  const wrap = $('#preset-chips');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  NETWORK_PRESETS.forEach((preset) => {
+    const active = state.network.presetId === preset.id;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `preset-chip${active ? ' is-active' : ''}`;
+    button.dataset.preset = preset.id;
+    button.setAttribute('aria-pressed', String(active));
+    if (active) button.title = i18n.t('preset.active');
+    const name = document.createElement('span');
+    name.className = 'preset-name';
+    name.textContent = i18n.t(preset.nameKey);
+    const flow = document.createElement('span');
+    flow.className = 'preset-flow mono';
+    flow.textContent = i18n.t(preset.flowKey);
+    button.append(name, flow);
+    wrap.appendChild(button);
+  });
+  const note = $('#preset-note');
+  if (note) {
+    const active = NETWORK_PRESETS.find((preset) => preset.id === state.network.presetId);
+    note.hidden = !active;
+    note.textContent = active ? i18n.t(active.descKey) : '';
+  }
+}
+
+/**
+ * Load one of the curated examples into the network laboratory.
+ * `run` starts the simulation immediately (used by the guide's oscillator action).
+ */
+function playPreset(id, { run = false, fromGuide = false } = {}) {
+  const preset = NETWORK_PRESETS.find((item) => item.id === id);
+  if (!preset) return;
+  const wasNetwork = state.mode === 'network';
+  const controls = readControls();
+  state.speed = controls.speed;
+  if (!wasNetwork) {
+    state.mode = 'network';
+    state.running = false;
+    state.preview = null;
+    state.accumulator = 0;
+    $('#preview-banner').hidden = true;
+    if (state.frameView) state.frameView.setSnapshot(null);
+    applyModeUI();
+  }
+  clearStructureFeedback();
+  $('#custom-edges').value = serializeEdges(preset.edges);
+  initNetworkFromParams({
+    seed: normalizeSeed($('#seed').value, 20260826),
+    n: preset.n,
+    m: preset.edges.length,
+    impulse: 1,
+    customEdges: { n: preset.n, edges: preset.edges },
+  });
+  syncControlsToMode();
+  applyModeUI();
+  updateHash();
+  renderAll();
+  if (!wasNetwork) {
+    requestAnimationFrame(() => state.graphView.resize({ fit: true }));
+  }
+  const name = i18n.t(preset.nameKey);
+  if (preset.id === 'oscillator') markGuide('preset');
+  if (run) setRunning(true);
+  showToast(
+    i18n.t(fromGuide && preset.id === 'oscillator' ? 'toast.presetRun' : 'toast.presetApplied', { name }),
+  );
+}
+
+function selectNetworkNode(node) {
+  const network = state.network;
+  const engine = network.engine;
+  if (!engine || !Number.isInteger(node) || node < 0 || node >= engine.n) return;
+  network.selectedNode = node;
+  state.graphView.setSelectedNode(node);
+  renderSelection();
+  markGuide('inspect');
+}
+
+function runGuideAction(action) {
+  if (action === 'step') {
+    if (state.mode !== 'network') setMode('network');
+    manualStep();
+    markGuide('step');
+  } else if (action === 'inspect') {
+    if (state.mode !== 'network') setMode('network');
+    const engine = state.network.engine;
+    if (engine) selectNetworkNode(engine.n - 1);
+  } else if (action === 'preset') {
+    playPreset('oscillator', { run: true, fromGuide: true });
+  }
+}
+
+/* ================================================================== */
 /* Laboratory — rendering                                              */
 /* ================================================================== */
 
@@ -893,6 +1159,8 @@ function renderAll() {
   renderTimeline();
   renderInspector();
   renderSelection();
+  renderPresetChips();
+  renderGuide();
 }
 
 function effectiveNetworkSnapshot() {
@@ -957,6 +1225,86 @@ function renderHud() {
   const statusKey = currentStatusKey();
   statusEl.textContent = i18n.t(statusKey);
   statusEl.dataset.status = statusKey.replace('status.', '');
+  renderNow();
+}
+
+/** Plain-language explanation of the step currently shown on the stage. */
+function renderNow() {
+  const text = $('#now-text');
+  if (!text) return;
+  const fact1Label = $('#now-fact1-label');
+  const fact2Label = $('#now-fact2-label');
+  const fact1 = $('#now-output');
+  const fact2 = $('#now-accumulated');
+
+  if (state.mode === 'network') {
+    const engine = state.network.engine;
+    const snapshot = effectiveNetworkSnapshot();
+    if (!engine || !snapshot) return;
+    const last = engine.n - 1;
+    const output = snapshot.delta[last] ?? 0;
+    const accumulated = snapshot.state[last] ?? 0;
+    if (fact1Label) fact1Label.textContent = i18n.t('now.output');
+    if (fact2Label) fact2Label.textContent = i18n.t('now.accumulated');
+    if (fact1) {
+      fact1.textContent = formatSigned(output);
+      fact1.className = `mono ${toneFor(output)}`;
+    }
+    if (fact2) {
+      fact2.textContent = formatSigned(accumulated);
+      fact2.className = `mono ${toneFor(accumulated)}`;
+    }
+    if (state.preview !== null) {
+      text.textContent = i18n.t('now.preview', { step: snapshot.step });
+      return;
+    }
+    const step = snapshot.step;
+    if (step === 0) {
+      text.textContent = i18n.t('now.atStart');
+      return;
+    }
+    const active = [];
+    snapshot.delta.forEach((value, index) => {
+      if (Math.abs(value) <= 1e-9) return;
+      const name = index === 0 ? 'IN' : index === last ? 'OUT' : `n${index}`;
+      active.push(i18n.t('now.nodePair', { name, value: formatSigned(value) }));
+    });
+    if (active.length === 0) {
+      text.textContent = i18n.t('now.quiet', { step });
+      return;
+    }
+    let line = i18n.t('now.atNode', { step, nodes: active.join(', ') });
+    if (engine.cyclePeriod > 0) line += ` ${i18n.t('now.cycle', { period: engine.cyclePeriod })}`;
+    text.textContent = line;
+    return;
+  }
+
+  const engine = state.v8d.engine;
+  const snapshot = effectiveV8DSnapshot();
+  if (!engine || !snapshot) return;
+  const changed = snapshot.activeSegments?.length ?? 0;
+  const intersections = snapshot.intersectionPoints?.length ?? 0;
+  if (fact1Label) fact1Label.textContent = i18n.t('now.changed');
+  if (fact2Label) fact2Label.textContent = i18n.t('now.intersections');
+  if (fact1) {
+    fact1.textContent = String(changed);
+    fact1.className = 'mono';
+  }
+  if (fact2) {
+    fact2.textContent = String(intersections);
+    fact2.className = 'mono';
+  }
+  if (state.preview !== null) {
+    text.textContent = i18n.t('now.preview', { step: snapshot.step });
+    return;
+  }
+  if (engine.t === 0 || snapshot.step === 0) {
+    text.textContent = i18n.t('now.v8dStart');
+    return;
+  }
+  let line = i18n.t('now.v8dStep', { step: snapshot.step, changed, intersections });
+  if (engine.cyclePeriod > 0) line += ` ${i18n.t('now.v8dCycle', { period: engine.cyclePeriod })}`;
+  text.textContent = line;
 }
 
 function isNetworkQuiescent() {
@@ -1286,6 +1634,7 @@ function onGraphSelect(info) {
   } else {
     network.selectedNode = info.node;
     state.graphView.setSelectedNode(info.node);
+    markGuide('inspect');
   }
   renderSelection();
 }
@@ -1544,12 +1893,8 @@ function renderAtlas() {
         </div>
       </div>
       <div class="card-actions">
+        <button type="button" class="btn btn-small btn-primary" data-atlas-action="load">${esc(i18n.t('atlas.loadShort'))}</button>
         <button type="button" class="btn btn-small btn-ghost" data-atlas-action="details">${esc(i18n.t('atlas.details'))}</button>
-        ${
-          entry.source === 'saved' || entry.source === 'scan'
-            ? `<button type="button" class="btn btn-small btn-primary" data-atlas-action="load">${esc(i18n.t('atlas.loadShort'))}</button>`
-            : ''
-        }
         <button type="button" class="btn btn-small ${selected ? 'btn-primary' : 'btn-ghost'}" data-atlas-action="compare">${esc(i18n.t(selected ? 'atlas.remove' : 'atlas.compare'))}</button>
         ${
           entry.source === 'saved'
@@ -1749,8 +2094,8 @@ function loadEntryInLab(entry) {
   state.mode = 'network';
   const controls = readControls();
   state.network.seed = normalizeSeed(entry.seed ?? state.network.seed, state.network.seed);
-  state.network.n = clampInt(entry.n, 3, 8);
-  state.network.m = clampInt(entry.edges.length, 2, 12);
+  state.network.n = entry.n;
+  state.network.m = entry.edges.length;
   state.network.customEdges = { n: entry.n, edges: entry.edges.map((edge) => edge.slice()) };
   state.network.impulse = entry.impulse ?? 1;
   $('#seed').value = state.network.seed;
@@ -1762,8 +2107,8 @@ function loadEntryInLab(entry) {
     impulse: entry.impulse ?? 1,
     customEdges: { n: entry.n, edges: entry.edges },
   }, { updateUrl: true });
-  state.network.n = clampInt(entry.n, 3, 8);
-  state.network.m = clampInt(entry.edges.length, 2, 12);
+  state.network.n = entry.n;
+  state.network.m = entry.edges.length;
   applyModeUI();
   syncControlsToMode();
   updateHash();
@@ -2064,13 +2409,27 @@ function setupLab() {
     event.preventDefault();
     applyParamsFromControls();
   });
-  $('#btn-apply-seed').addEventListener('click', () => applyParamsFromControls());
+  $('#btn-generate').addEventListener('click', () => applyParamsFromControls());
   $('#btn-apply-structure').addEventListener('click', applyCustomStructure);
   $('#custom-edges').addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       applyCustomStructure();
     }
+  });
+
+  // Curated examples
+  $('#preset-chips')?.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-preset]');
+    if (chip) playPreset(chip.dataset.preset);
+  });
+
+  // Quick-start guide
+  $('#btn-guide')?.addEventListener('click', () => setGuideHidden(!state.guide.hidden));
+  $('#btn-guide-hide')?.addEventListener('click', () => setGuideHidden(true));
+  $('#lab-guide')?.addEventListener('click', (event) => {
+    const action = event.target.closest('[data-guide-action]');
+    if (action) runGuideAction(action.dataset.guideAction);
   });
 
   // Export / share
@@ -2145,13 +2504,6 @@ function setupLab() {
       const value = clampInt(hash.get(key), min, max);
       $(selector).value = String(value);
     };
-    numberFromHash('n', '#param-nodes', 3, 8);
-    numberFromHash('m', '#param-edges', 2, 12);
-    numberFromHash('c', '#param-chains', 3, 6);
-    numberFromHash('len', '#param-length', 6, 12);
-    if (hash.has('wI')) $('#param-wi').value = String([-1, 0, 1, 2].includes(Number(hash.get('wI'))) ? Number(hash.get('wI')) : 1);
-    if (hash.has('chi')) $('#param-chi').value = String([-1, 0, 1].includes(Number(hash.get('chi'))) ? Number(hash.get('chi')) : 0);
-    if (hash.has('eta')) $('#param-eta').checked = hash.get('eta') !== '0';
     if (hash.has('custom')) {
       try {
         hashCustom = parseEdgeDSL(hash.get('custom'));
@@ -2160,12 +2512,25 @@ function setupLab() {
         hashCustom = null;
       }
     }
+    // Node/edge sliders describe the random generator only, so a shared custom
+    // structure keeps the generator defaults instead of shrinking to its size.
+    if (!hashCustom) {
+      numberFromHash('n', '#param-nodes', 3, 8);
+      numberFromHash('m', '#param-edges', 2, 12);
+    }
+    numberFromHash('c', '#param-chains', 3, 6);
+    numberFromHash('len', '#param-length', 6, 12);
+    if (hash.has('wI')) $('#param-wi').value = String([-1, 0, 1, 2].includes(Number(hash.get('wI'))) ? Number(hash.get('wI')) : 1);
+    if (hash.has('chi')) $('#param-chi').value = String([-1, 0, 1].includes(Number(hash.get('chi'))) ? Number(hash.get('chi')) : 0);
+    if (hash.has('eta')) $('#param-eta').checked = hash.get('eta') !== '0';
   }
   syncRangeOutputs();
 
+  const bootSeed = normalizeSeed($('#seed').value, 20260826);
+
   if (state.mode === 'v8d') {
     initV8D({
-      seed: normalizeSeed($('#seed').value, 20260826),
+      seed: bootSeed,
       chains: clampInt($('#param-chains').value, 3, 6),
       length: clampInt($('#param-length').value, 6, 12),
       wI: Number($('#param-wi').value),
@@ -2173,20 +2538,32 @@ function setupLab() {
       eta: $('#param-eta').checked ? 1 : 0,
     });
     syncControlsToMode();
-  } else {
-    const n = clampInt($('#param-nodes').value, 3, 8);
-    const m = clampInt($('#param-edges').value, 2, 12);
+  } else if (hashCustom) {
     initNetworkFromParams({
-      seed: normalizeSeed($('#seed').value, 20260826),
-      n,
-      m,
+      seed: bootSeed,
+      n: hashCustom.n,
+      m: hashCustom.edges.length,
       impulse: 1,
       customEdges: hashCustom,
     });
-    if (!hashCustom) {
-      state.network.n = n;
-      state.network.m = m;
-    }
+    syncControlsToMode();
+  } else if (hash) {
+    const n = clampInt($('#param-nodes').value, 3, 8);
+    const m = clampInt($('#param-edges').value, 2, 12);
+    initNetworkFromParams({ seed: bootSeed, n, m, impulse: 1, customEdges: null });
+    syncControlsToMode();
+  } else {
+    // First visit: open with the small two-step delay example instead of a
+    // random graph, so the first STEP has an obvious, readable result.
+    const preset = NETWORK_PRESETS[0];
+    $('#custom-edges').value = serializeEdges(preset.edges);
+    initNetworkFromParams({
+      seed: bootSeed,
+      n: preset.n,
+      m: preset.edges.length,
+      impulse: 1,
+      customEdges: { n: preset.n, edges: preset.edges },
+    });
     syncControlsToMode();
   }
 
