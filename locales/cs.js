@@ -9,7 +9,7 @@ const cs = {
   'common.loading': 'Načítám experiment…',
 
   /* ---------------- brand / navigation ---------------- */
-  'brand.name': 'EMERGENT STRUCTURES',
+  'brand.name': 'EMERGENTNÍ GENERÁTOR',
   'brand.tag': 'VÝZKUMNÉ ROZHRANÍ ΔL',
   'nav.emerge': 'Nativní běh',
   'nav.lab': 'Laboratoř',
@@ -24,9 +24,9 @@ const cs = {
   'emerge.lede':
     'Nic nenastavujete. Nativní běh se spustí sám při otevření stránky: ze znaménkových topologií se odvozují další a každá dosud neviděná 20kroková stopa ΔL se stane novou behaviorální třídou. Výchozí průřez slučuje objevy napříč po sobě jdoucími seedy.',
   'emerge.algorithm':
-    'DETERMINISTICKÝ NATIVNÍ BĚH · SLUČOVÁNÍ NAPŘÍČ PO SOBĚ JDOUCÍ SEEDY · STEJNÉ LOKÁLNÍ PRAVIDLO JAKO ΔL EMERGENCE LAB v0.1 · 20 KROKŮ',
+    'DETERMINISTICKÝ NATIVNÍ BĚH · SLUČOVÁNÍ NAPŘÍČ PO SOBĚ JDOUCÍMI SEEDY · LOKÁLNÍ PRAVIDLO ΔL v0.1 · 20 KROKŮ',
   'emerge.algorithmSingle':
-    'DETERMINISTICKÝ NATIVNÍ BĚH · JEDEN SEED · STEJNÉ LOKÁLNÍ PRAVIDLO JAKO ΔL EMERGENCE LAB v0.1 · 20 KROKŮ · SE SEEDEM',
+    'DETERMINISTICKÝ NATIVNÍ BĚH · JEDEN SEED · LOKÁLNÍ PRAVIDLO ΔL v0.1 · 20 KROKŮ',
   'emerge.disclaimerTitle': 'Co tu znamená „vzniklo“',
   'emerge.disclaimer':
     'Každá třída je stopa, kterou běh ještě neviděl, odvozená z dřívější topologie. Napříč seedy se třídy slučují podle shodné stopy; seed mění jen to, které kandidátní topologie se losují a mutují, nikdy ne lokální pravidlo. „Známé“, „složené“ a „na hranici“ jsou posudky vůči malému vestavěnému katalogu — ne tvrzení, že vzor matematika dosud nezná. Žádný nový zákon ΔL se nepřidává.',
