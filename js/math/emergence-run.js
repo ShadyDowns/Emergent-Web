@@ -20,7 +20,6 @@
  */
 
 import { isReachable, mulberry32, normalizeSeed, simulateNetwork } from './delta-engine.js';
-import { REFERENCE_CATALOGUE } from './reference-catalogue.js';
 
 export const NATIVE_RUN_ID = 'delta-l.native-emergence.v1';
 export const NATIVE_DEFAULT_SEED = 20260826;
@@ -34,13 +33,43 @@ export const NATIVE_REFERENCE_COUNT = 30;
 export const NATIVE_SWEEP_SEED_QUOTA = 12;
 
 /**
- * The 30 behaviour classes from the reference output "Behavior?ln? ekvivalence.txt"
- * (?L Emergence Lab v0.2 ? behaviour classes), sorted there by class size. The
- * catalogue lives in reference-catalogue.js together with each class's size and
- * reference example topologies; the run only needs the trace signatures to
- * recognise when it has reproduced a reference class.
+ * The 30 behaviour classes from the attached file
+ * "Behaviorální ekvivalence.txt" (ΔL Emergence Lab v0.2 — behaviorální
+ * ekvivalence), sorted there by class size. Only the signatures are embedded;
+ * a run uses them to recognise when it has reproduced a reference trace.
  */
-export const REFERENCE_CLASSES = REFERENCE_CATALOGUE.map(({ id, delta, size }) => ({ id, delta, size }));
+export const REFERENCE_CLASSES = [
+  { id: 1, delta: [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { id: 2, delta: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { id: 3, delta: [-1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0] },
+  { id: 4, delta: [1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0] },
+  { id: 5, delta: [-1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0] },
+  { id: 6, delta: [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0] },
+  { id: 7, delta: [0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { id: 8, delta: [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { id: 9, delta: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1] },
+  { id: 10, delta: [1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0] },
+  { id: 11, delta: [-1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0] },
+  { id: 12, delta: [0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1] },
+  { id: 13, delta: [0, -1, 0, 0, 1, 0, 0, -1, 0, 0, 1, 0, 0, -1, 0, 0, 1, 0, 0, -1] },
+  { id: 14, delta: [1, 0, 0, -1, 0, 0, 1, 0, 0, -1, 0, 0, 1, 0, 0, -1, 0, 0, 1, 0] },
+  { id: 15, delta: [0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1] },
+  { id: 16, delta: [-1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1] },
+  { id: 17, delta: [0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1] },
+  { id: 18, delta: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { id: 19, delta: [0, 1, 0, 0, -1, 0, 0, 1, 0, 0, -1, 0, 0, 1, 0, 0, -1, 0, 0, 1] },
+  { id: 20, delta: [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1] },
+  { id: 21, delta: [1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1] },
+  { id: 22, delta: [-1, 0, 0, 1, 0, 0, -1, 0, 0, 1, 0, 0, -1, 0, 0, 1, 0, 0, -1, 0] },
+  { id: 23, delta: [-1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { id: 24, delta: [-1, 0, 1, 1, -1, -2, 0, 3, 2, -3, -5, 1, 8, 4, -9, -12, 5, 21, 7, -26] },
+  { id: 25, delta: [0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1] },
+  { id: 26, delta: [1, 0, 1, 1, 1, 2, 2, 3, 4, 5, 7, 9, 12, 16, 21, 28, 37, 49, 65, 86] },
+  { id: 27, delta: [0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { id: 28, delta: [1, 0, -1, 1, 1, -2, 0, 3, -2, -3, 5, 1, -8, 4, 9, -12, -5, 21, -7, -26] },
+  { id: 29, delta: [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1] },
+  { id: 30, delta: [-1, 0, -1, -1, -1, -2, -2, -3, -4, -5, -7, -9, -12, -16, -21, -28, -37, -49, -65, -86] },
+];
 
 const REFERENCE_BY_SIGNATURE = new Map(REFERENCE_CLASSES.map((entry) => [entry.delta.join(','), entry.id]));
 

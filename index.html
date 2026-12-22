@@ -42,11 +42,9 @@
         <nav class="site-nav" id="site-nav" aria-label="Primary">
           <a href="#emerge" data-nav="emerge" class="is-active"><span class="mono">01</span><span data-i18n="nav.emerge"></span></a>
           <a href="#lab" data-nav="lab"><span class="mono">02</span><span data-i18n="nav.lab"></span></a>
-          <a href="#order" data-nav="order"><span class="mono">03</span><span data-i18n="nav.order"></span></a>
-          <a href="#primitives" data-nav="primitives"><span class="mono">04</span><span data-i18n="nav.primitives"></span></a>
-          <a href="#atlas" data-nav="atlas"><span class="mono">05</span><span data-i18n="nav.atlas"></span></a>
-          <a href="#docs" data-nav="docs"><span class="mono">06</span><span data-i18n="nav.docs"></span></a>
-          <a href="#discussion" data-nav="discussion"><span class="mono">07</span><span data-i18n="nav.discussion"></span></a>
+          <a href="#atlas" data-nav="atlas"><span class="mono">03</span><span data-i18n="nav.atlas"></span></a>
+          <a href="#docs" data-nav="docs"><span class="mono">04</span><span data-i18n="nav.docs"></span></a>
+          <a href="#discussion" data-nav="discussion"><span class="mono">05</span><span data-i18n="nav.discussion"></span></a>
         </nav>
 
         <div class="header-actions">
@@ -718,56 +716,6 @@
         </div>
       </section>
 
-      <!-- ============================== CROSSINGS & ORDER ============================== -->
-      <section id="order" class="section order-section" aria-labelledby="order-title">
-        <div class="container">
-          <header class="section-head">
-            <span class="section-index mono" data-i18n="order.index"></span>
-            <h2 id="order-title" data-i18n="order.title"></h2>
-            <p class="section-lede" data-i18n="order.lede"></p>
-            <div class="algorithm-note">
-              <span class="live-dot"></span>
-              <span class="mono" data-i18n="order.algorithm"></span>
-            </div>
-          </header>
-
-          <div class="disclaimer">
-            <span class="disclaimer-mark" aria-hidden="true">!</span>
-            <div>
-              <strong data-i18n="order.disclaimerTitle"></strong>
-              <p data-i18n="order.disclaimer"></p>
-            </div>
-          </div>
-
-          <div id="order-lab"></div>
-        </div>
-      </section>
-
-      <!-- ============================== ONE LAW, MANY ROLES ============================== -->
-      <section id="primitives" class="section primitive-section" aria-labelledby="primitives-title">
-        <div class="container">
-          <header class="section-head">
-            <span class="section-index mono" data-i18n="primitive.index"></span>
-            <h2 id="primitives-title" data-i18n="primitive.title"></h2>
-            <p class="section-lede" data-i18n="primitive.lede"></p>
-            <div class="algorithm-note">
-              <span class="live-dot"></span>
-              <span class="mono" data-i18n="primitive.algorithm"></span>
-            </div>
-          </header>
-
-          <div class="disclaimer">
-            <span class="disclaimer-mark" aria-hidden="true">!</span>
-            <div>
-              <strong data-i18n="primitive.disclaimerTitle"></strong>
-              <p data-i18n="primitive.disclaimer"></p>
-            </div>
-          </div>
-
-          <div id="primitive-lab"></div>
-        </div>
-      </section>
-
       <!-- ============================== ATLAS ============================== -->
       <section id="atlas" class="section atlas-section" aria-labelledby="atlas-title">
         <div class="container">
@@ -777,19 +725,7 @@
             <p class="section-lede" data-i18n="atlas.lede"></p>
           </header>
 
-          <div class="atlas-view-bar panel">
-            <div class="segmented" role="group" aria-label="Atlas view" data-i18n-aria-label="atlas.view.aria">
-              <button type="button" data-atlas-view="catalogue" class="is-active" aria-pressed="true">
-                <span data-i18n="atlas.view.catalogue"></span> <span class="mono muted">13</span>
-              </button>
-              <button type="button" data-atlas-view="reference" aria-pressed="false">
-                <span data-i18n="atlas.view.reference"></span> <span class="mono muted">30</span>
-              </button>
-            </div>
-            <p class="atlas-view-note" id="atlas-view-note" data-i18n="atlas.view.noteCatalogue"></p>
-          </div>
-
-          <div class="disclaimer" data-atlas-catalogue>
+          <div class="disclaimer">
             <span class="disclaimer-mark" aria-hidden="true">!</span>
             <div>
               <strong data-i18n="atlas.disclaimerTitle"></strong>
@@ -798,7 +734,7 @@
           </div>
 
           <div class="atlas-toolbar">
-            <div class="filter-chips" role="group" aria-label="Filter atlas" data-atlas-catalogue>
+            <div class="filter-chips" role="group" aria-label="Filter atlas">
               <button type="button" data-filter="all" class="is-active" data-i18n="atlas.filterAll"></button>
               <button type="button" data-filter="KNOWN" data-i18n="atlas.filterKnown"></button>
               <button type="button" data-filter="CANDIDATE" data-i18n="atlas.filterCandidate"></button>
@@ -808,7 +744,7 @@
               <input type="search" id="atlas-search" placeholder="Search structures" data-i18n-placeholder="atlas.searchPlaceholder" />
               <span class="search-icon" aria-hidden="true">⌕</span>
             </div>
-            <button type="button" class="btn btn-small btn-ghost scan-btn" id="btn-scan" data-atlas-catalogue>
+            <button type="button" class="btn btn-small btn-ghost scan-btn" id="btn-scan">
               <span class="scan-icon" aria-hidden="true">⌁</span>
               <span data-i18n="atlas.autoscan"></span>
             </button>
@@ -821,8 +757,6 @@
 
           <div class="atlas-grid" id="atlas-grid"></div>
           <p class="empty-state" id="atlas-empty" hidden data-i18n="atlas.empty"></p>
-
-          <div class="reference-view" id="reference-view" hidden></div>
 
           <div class="compare-drawer panel" id="compare-drawer" hidden>
             <div class="panel-head">
@@ -969,8 +903,6 @@
         </div>
         <div class="footer-links">
           <a href="#lab" data-i18n="nav.lab"></a>
-          <a href="#order" data-i18n="nav.order"></a>
-          <a href="#primitives" data-i18n="nav.primitives"></a>
           <a href="#atlas" data-i18n="nav.atlas"></a>
           <a href="#docs" data-i18n="nav.docs"></a>
           <a href="#discussion" data-i18n="nav.discussion"></a>

@@ -30,10 +30,6 @@ import {
 import { GraphView } from './js/viz/graph-view.js';
 import { FrameView } from './js/viz/frame-view.js';
 import * as Atlas from './js/atlas.js';
-import { createOrderLab } from './js/order-lab.js';
-import { createPrimitiveLab } from './js/primitive-lab.js';
-import { createReferenceView } from './js/reference-view.js';
-import { REFERENCE_NODE_COUNT } from './js/math/reference-catalogue.js';
 
 /* ================================================================== */
 /* Configuration                                                       */
@@ -214,7 +210,6 @@ const state = {
   },
   atlas: {
     entries: [],
-    view: 'catalogue',
     filter: 'all',
     search: '',
     compare: [],
@@ -230,9 +225,6 @@ let scanWorker = null;
 let scanGeneration = 0;
 let toastTimer = null;
 let feedbackTimer = null;
-let orderLab = null;
-let primitiveLab = null;
-let referenceView = null;
 
 /* ================================================================== */
 /* Small helpers                                                       */
@@ -404,7 +396,7 @@ function setupNavigation() {
     }
   });
 
-  const sections = ['emerge', 'lab', 'order', 'primitives', 'atlas', 'docs', 'discussion']
+  const sections = ['emerge', 'lab', 'atlas', 'docs', 'discussion']
     .map((id) => document.getElementById(id))
     .filter(Boolean);
   if ('IntersectionObserver' in window) {
@@ -461,9 +453,7 @@ function handleLanguageChange() {
   renderTimeline();
   renderInspector();
   renderSelection();
-  orderLab?.refresh();
-  primitiveLab?.refresh();
-  refreshAtlas();
+  renderAtlas();
   renderPresetChips();
   renderGuide();
   refreshScanStatus();
@@ -2746,49 +2736,6 @@ function entrySearchText(entry) {
     .toLowerCase();
 }
 
-/** Shows the catalogue controls or the reference-classes view, and keeps labels in sync. */
-function syncAtlasView() {
-  const reference = state.atlas.view === 'reference';
-  $$('[data-atlas-view]').forEach((button) => {
-    const active = (button.dataset.atlasView === 'reference') === reference;
-    button.classList.toggle('is-active', active);
-    button.setAttribute('aria-pressed', String(active));
-  });
-  $$('[data-atlas-catalogue]').forEach((element) => {
-    element.hidden = reference;
-  });
-  const note = $('#atlas-view-note');
-  if (note) {
-    const key = reference ? 'atlas.view.noteReference' : 'atlas.view.noteCatalogue';
-    note.dataset.i18n = key;
-    note.textContent = i18n.t(key);
-  }
-  const catalogueGrid = $('#atlas-grid');
-  if (catalogueGrid) catalogueGrid.hidden = reference;
-  const catalogueEmpty = $('#atlas-empty');
-  if (catalogueEmpty && reference) catalogueEmpty.hidden = true;
-  const referenceRoot = $('#reference-view');
-  if (referenceRoot) referenceRoot.hidden = !reference;
-  const drawer = $('#compare-drawer');
-  if (drawer && reference) drawer.hidden = true;
-  const scanStatus = $('#scan-status');
-  if (scanStatus && reference) scanStatus.hidden = true;
-  $('.atlas-toolbar')?.classList.toggle('is-reference', reference);
-  const search = $('#atlas-search');
-  if (search) {
-    const key = reference ? 'atlas.ref.searchPlaceholder' : 'atlas.searchPlaceholder';
-    search.dataset.i18nPlaceholder = key;
-    search.placeholder = i18n.t(key);
-  }
-}
-
-/** Re-renders whichever atlas view is active. */
-function refreshAtlas() {
-  syncAtlasView();
-  if (state.atlas.view === 'reference') referenceView?.refresh();
-  else renderAtlas();
-}
-
 function renderAtlas() {
   const grid = $('#atlas-grid');
   const empty = $('#atlas-empty');
@@ -2888,11 +2835,6 @@ function renderCompare() {
   const entries = state.atlas.compare
     .map((id) => resolveAtlasEntry(id))
     .filter(Boolean);
-  // The comparison tray belongs to the catalogue tab only.
-  if (state.atlas.view === 'reference') {
-    drawer.hidden = true;
-    return;
-  }
   if (entries.length === 0) {
     drawer.hidden = true;
     body.innerHTML = '';
@@ -3086,34 +3028,7 @@ function deleteSaved(id) {
 }
 
 function setupAtlas() {
-  const referenceRoot = $('#reference-view');
-  if (referenceRoot) {
-    referenceView = createReferenceView({
-      root: referenceRoot,
-      behaviorText: nativeBehaviorText,
-      getQuery: () => state.atlas.search,
-      onLoad: ({ edges, label }) => {
-        loadEntryInLab({
-          n: REFERENCE_NODE_COUNT,
-          edges,
-          impulse: 1,
-          seed: null,
-        });
-        showToast(i18n.t('atlas.ref.loaded', { id: label }));
-      },
-    });
-  }
-
-  $$('[data-atlas-view]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const view = button.dataset.atlasView === 'reference' ? 'reference' : 'catalogue';
-      if (view === state.atlas.view) return;
-      state.atlas.view = view;
-      refreshAtlas();
-    });
-  });
-
-  refreshAtlas();
+  renderAtlas();
 
   $('#atlas-grid')?.addEventListener('click', (event) => {
     const card = event.target.closest('.atlas-card');
@@ -3154,8 +3069,7 @@ function setupAtlas() {
 
   $('#atlas-search')?.addEventListener('input', (event) => {
     state.atlas.search = event.target.value;
-    if (state.atlas.view === 'reference') referenceView?.refresh();
-    else renderAtlas();
+    renderAtlas();
   });
 
   $('#btn-scan')?.addEventListener('click', runAutoScan);
@@ -3578,16 +3492,6 @@ function startSimulationLoop() {
   requestAnimationFrame(tick);
 }
 
-function setupOrderLab() {
-  const root = $('#order-lab');
-  if (root) orderLab = createOrderLab({ root });
-}
-
-function setupPrimitiveLab() {
-  const root = $('#primitive-lab');
-  if (root) primitiveLab = createPrimitiveLab({ root, onToast: showToast });
-}
-
 /* ================================================================== */
 /* Boot                                                                */
 /* ================================================================== */
@@ -3598,8 +3502,6 @@ function boot() {
   setupEmerge();
   setupHero();
   setupLab();
-  setupOrderLab();
-  setupPrimitiveLab();
   setupAtlas();
   setupDiscussion();
   setupReveal();
