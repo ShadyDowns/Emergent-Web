@@ -381,12 +381,6 @@ const KNOWN_MOTIFS = [
     expect: (a) => a.deltaOut[0] === -1,
   },
   {
-    id: 'two-step-delay',
-    edges: [[0, 1, 1], [1, 2, 1]],
-    operationKey: 'delay',
-    expect: (a) => a.deltaOut[0] === 0 && a.deltaOut[1] === 1,
-  },
-  {
     id: 'fan-out',
     edges: [[0, 1, 1], [0, 2, 1]],
     operationKey: 'copy',
@@ -420,19 +414,7 @@ const KNOWN_MOTIFS = [
     operationKey: 'pulse-loop',
     expect: (a) => a.period === 2,
   },
-  {
-    id: 'three-step-delay',
-    edges: [[0, 1, 1], [1, 2, 1], [2, 3, 1]],
-    operationKey: 'delay-3',
-    expect: (a) => a.deltaOut[0] === 0 && a.deltaOut[1] === 0 && a.deltaOut[2] === 1 && a.deltaOut[3] === 0,
-  },
-  {
-    id: 'inverting-delay',
-    edges: [[0, 1, 1], [1, 2, -1]],
-    operationKey: 'inverted-delay',
-    expect: (a) => a.deltaOut[0] === 0 && a.deltaOut[1] === -1 && a.deltaOut[2] === 0,
-  },
-  /* The next six motifs are the smallest representatives of recurrence
+  /* The following ten motifs are verified three-node realisations of recurrence
      families listed in Reference/…/RODINY_REKURENCI.json (family number in
      the comment). Their output was re-verified against the local rule. */
   {
@@ -484,29 +466,138 @@ const KNOWN_MOTIFS = [
       return a.period === 6 && cycle.every((value, index) => a.deltaOut[index] === value) && a.deltaOut[6] === 1;
     },
   },
+  {
+    id: 'preserving-two-step-echo', // family 6: h[t] = h[t−2]
+    edges: [[0, 1, 1], [0, 2, -1], [1, 0, 1]],
+    operationKey: 'echo-2',
+    expect: (a) => a.period === 2 && a.deltaOut[0] === -1 && a.deltaOut[1] === 0 && a.deltaOut[2] === -1,
+  },
+  {
+    id: 'inverting-two-step-echo', // family 5: h[t] = −h[t−2]
+    edges: [[0, 1, -1], [0, 2, -1], [1, 0, 1]],
+    operationKey: 'echo-invert-2',
+    expect: (a) => a.period === 4 && a.deltaOut[0] === -1 && a.deltaOut[1] === 0 && a.deltaOut[2] === 1 && a.deltaOut[3] === 0,
+  },
+  {
+    id: 'alternating-doubling', // family 8: h[t] = −2·h[t−2]
+    edges: [[0, 1, 1], [1, 0, -1], [1, 2, 1], [2, 1, -1]],
+    operationKey: 'doubling-alt',
+    expect: (a) => {
+      for (let k = 0; k < 12; k++) {
+        const expected = k % 2 === 0 ? 0 : (-1) ** ((k - 1) / 2) * 2 ** ((k - 1) / 2);
+        if (a.deltaOut[k] !== expected) return false;
+      }
+      return true;
+    },
+  },
+  {
+    id: 'alternating-fibonacci', // family 12: h[t] = −h[t−1] + h[t−2]
+    edges: [[0, 1, 1], [0, 2, -1], [1, 0, 1], [1, 2, 1], [2, 0, -1]],
+    operationKey: 'fibonacci-alt',
+    expect: (a) => {
+      const expected = [-1, 1, -2, 3, -5, 8, -13, 21, -34, 55];
+      return expected.every((value, index) => a.deltaOut[index] === value);
+    },
+  },
 ];
 
-function sameEdgeSet(a, b) {
-  if (a.length !== b.length) return false;
-  const key = (list) => serializeEdges(list);
-  return key(a) === key(b);
+/* ------------------------------------------------------------------ */
+/* Systematic families generated from verified constructions           */
+/* ------------------------------------------------------------------ */
+
+/* Linear chains 0→1→…→k with arbitrary edge signs. There is a single path,
+   so the output is a delayed copy for an even number of negative edges and a
+   delayed inversion for an odd number. All sign patterns of the chain are
+   indexed, so recognition depends only on the parity. */
+for (let steps = 2; steps <= 11; steps++) {
+  for (let mask = 0; mask < 2 ** steps; mask++) {
+    const edges = [];
+    let negative = 0;
+    for (let i = 0; i < steps; i++) {
+      const sign = (mask >> i) & 1 ? -1 : 1;
+      if (sign < 0) negative++;
+      edges.push([i, i + 1, sign]);
+    }
+    const inverted = negative % 2 === 1;
+    const expectedAtStep = inverted ? -1 : 1;
+    KNOWN_MOTIFS.push({
+      id: `chain-${steps}-${inverted ? 'inverted' : 'direct'}-${mask}`,
+      edges,
+      operationKey: inverted
+        ? steps === 2 ? 'inverted-delay' : 'inverted-delay-n'
+        : steps === 2 ? 'delay' : 'delay-n',
+      params: steps === 2 ? null : { steps },
+      expect: (a) =>
+        a.deltaOut.slice(0, steps - 1).every((x) => x === 0) &&
+        a.deltaOut[steps - 1] === expectedAtStep &&
+        a.deltaOut[steps] === 0,
+    });
+  }
+}
+
+/* Rings: a positive cycle 1→2→…→L→1 fed by 0→1, with the output L inside
+   the cycle. A positive cycle circulates the pulse (period L); closing the
+   cycle with a negative edge flips it on every round (period 2L). Negative
+   rings are listed for L ≤ 6 only, because the 24-step analysis detects
+   periods up to 12. */
+for (let length = 3; length <= 11; length++) {
+  const edges = [[0, 1, 1]];
+  for (let i = 1; i < length; i++) edges.push([i, i + 1, 1]);
+  edges.push([length, 1, 1]);
+  KNOWN_MOTIFS.push({
+    id: `pulse-ring-${length}`,
+    edges,
+    operationKey: 'pulse-loop-n',
+    params: { steps: length, period: length },
+    expect: (a) =>
+      a.period === length &&
+      a.deltaOut[0] === 0 &&
+      a.deltaOut[length - 1] === 1 &&
+      a.deltaOut[2 * length - 1] === 1,
+  });
+}
+for (let length = 3; length <= 6; length++) {
+  const edges = [[0, 1, 1]];
+  for (let i = 1; i < length; i++) edges.push([i, i + 1, 1]);
+  edges.push([length, 1, -1]);
+  KNOWN_MOTIFS.push({
+    id: `negative-ring-${length}`,
+    edges,
+    operationKey: 'oscillator-n',
+    params: { steps: length, period: 2 * length },
+    expect: (a) =>
+      a.period === 2 * length &&
+      a.deltaOut[length - 1] === 1 &&
+      a.deltaOut[2 * length - 1] === -1 &&
+      a.deltaOut[3 * length - 1] === 1,
+  });
+}
+
+/* Edge-set index so that recognition stays O(1) with thousands of chains. */
+const MOTIF_INDEX = new Map();
+for (const motif of KNOWN_MOTIFS) {
+  motif.n = Math.max(...motif.edges.flatMap(([u, v]) => [u, v])) + 1;
+  const key = serializeEdges(motif.edges);
+  const list = MOTIF_INDEX.get(key);
+  if (list) list.push(motif);
+  else MOTIF_INDEX.set(key, [motif]);
 }
 
 export function classifyNetwork(analysis) {
-  for (const motif of KNOWN_MOTIFS) {
-    if (
-      analysis.n === Math.max(...motif.edges.flatMap(([u, v]) => [u, v])) + 1 &&
-      sameEdgeSet(analysis.edges, motif.edges) &&
-      (!motif.expect || motif.expect(analysis))
-    ) {
-      return {
-        status: 'KNOWN',
-        id: motif.id,
-        operationKey: motif.operationKey,
-        titleKey: `classification.known.${motif.operationKey}`,
-        reasonKey: `classification.reason.known.${motif.operationKey}`,
-        confidence: 'verified',
-      };
+  const matches = MOTIF_INDEX.get(serializeEdges(analysis.edges));
+  if (matches) {
+    for (const motif of matches) {
+      if (analysis.n === motif.n && (!motif.expect || motif.expect(analysis))) {
+        return {
+          status: 'KNOWN',
+          id: motif.id,
+          operationKey: motif.operationKey,
+          params: motif.params ?? null,
+          titleKey: `classification.known.${motif.operationKey}`,
+          reasonKey: `classification.reason.known.${motif.operationKey}`,
+          confidence: 'verified',
+        };
+      }
     }
   }
 

@@ -76,8 +76,12 @@ První karta aplikace se po otevření stránky sama rozjede — není potřeba 
 
 ### Atlas (`#atlas`)
 
-- 21 statických položek katalogu `DL-NET-0001` … `DL-NET-0021`: 16 ověřených motivů `KNOWN`, 3 `CANDIDATE`, 2 `UNCLASSIFIED`.
-- Osm původních `KNOWN` motivů (identity, negace, dvoukrokové zpoždění, kopie, součet, vyrušení, záporná oscilace, kladná pulzní smyčka) doplňuje osm nových ověřených operací: trojkrokové zpoždění, zpožděná inverze, střídač znaménka (perioda 2), trvalá konstantní úroveň (paměť), Fibonacciho akumulace, geometrické zdvojnásobení, třífázový a šestifázový oscilátor rekurence. Šest z nich jsou nejmenší ověření zástupci rodin z referenční tabulky `RODINY_REKURENCI.json` (čísla rodin 3, 4, 7, 9, 10, 11); jejich výstupní posloupnosti byly znovu ověřeny proti lokálnímu pravidlu v0.1.
+- 55 statických položek katalogu `DL-NET-0001` … `DL-NET-0055`: 51 ověřených motivů `KNOWN`, 3 `CANDIDATE`, 1 `UNCLASSIFIED`.
+- `KNOWN` pokrývá základní operace (identita, negace, zpoždění, kopie, součet, vyrušení, oscilátor se zápornou vazbou, kladná pulzní smyčka, zpožděná inverze, střídač znaménka, trvalá konstantní úroveň, Fibonacciho akumulace, geometrické zdvojnásobení, třífázový a šestifázový oscilátor rekurence) a dále systematické rodiny:
+  - **řetězce** `0→1→…→k`: rozpoznávají se všechny kombinace znamének podle parity (sudý počet záporných hran = zpoždění, lichý = zpožděná inverze); katalog obsahuje zástupce pro k = 1…11 a engine indexuje všech 4 092 řetězců pro k = 2…11,
+  - **pulzní smyčky** délky L = 2…11 (perioda L) a **smyčky se zápornou zpětnou vazbou** délky L = 2…6 (perioda 2L; delší periody přesahují 24krokové okno analýzy),
+  - **realizace rekurenčních rodin** #3, #4, #5, #6, #7, #8, #9, #10, #11 a #12 z referenční tabulky `RODINY_REKURENCI.json` (třídu `DL-NET-0012` tím zpětně rozpoznává jako čtyřkrokové zpoždění přes kaskádu znamének).
+- Výstupní posloupnosti všech `KNOWN` motivů jsou ověřené proti lokálnímu pravidlu v0.1; hydratace atlasu je počítá živě z matematického jádra.
 - Chování každé položky se **počítá živě** z matematického jádra, nikoli opisem z tabulky.
 - Filtry podle stavu, fulltextové hledání (ID, název, hrany, štítky).
 - **Detail** v modálním okně: topologie, chování vstup→výstup, ΔL reprezentace, prvních 24 kroků výstupu a kumulovaného `L`, zdroj, seed.

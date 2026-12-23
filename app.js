@@ -2277,8 +2277,8 @@ function renderInspector() {
     if (!analysis || !classification) return;
     pill.className = `status-pill ${classification.status.toLowerCase()}`;
     pill.textContent = i18n.t(`classification.status.${classification.status}`);
-    title.textContent = i18n.t(classification.titleKey);
-    reason.textContent = i18n.t(classification.reasonKey);
+    title.textContent = i18n.t(classification.titleKey, classification.params ?? null);
+    reason.textContent = i18n.t(classification.reasonKey, classification.params ?? null);
     labels.innerHTML = analysis.labels
       .map((tag) => `<span class="tag">${esc(labelForTag(tag))}</span>`)
       .join('');
@@ -2585,6 +2585,7 @@ function buildExport() {
         id: network.classification?.id,
         titleKey: network.classification?.titleKey,
         reasonKey: network.classification?.reasonKey,
+        params: network.classification?.params ?? null,
         confidence: network.classification?.confidence,
         labels: network.analysis?.labels,
       },

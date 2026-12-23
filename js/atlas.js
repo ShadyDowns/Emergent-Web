@@ -190,19 +190,19 @@ const CATALOG = [
   },
   {
     id: 'DL-NET-0012',
-    status: 'UNCLASSIFIED',
-    name: { en: 'Acyclic sign cascade', cs: 'Acyklická kaskáda znamének' },
-    operation: { en: 'None identified', cs: 'Neznámá operace' },
+    status: 'KNOWN',
+    name: { en: 'Four-step delay through a sign cascade', cs: 'Čtyřkrokové zpoždění přes kaskádu znamének' },
+    operation: { en: 'Delay line (4 steps) with alternating edge signs', cs: 'Zpožďovací linka (4 kroky) se střídavými znaménky' },
     topology: {
       en: 'A one-way chain of four negative edges.',
       cs: 'Jednosměrný řetězec čtyř záporných hran.',
     },
     behavior: {
-      en: 'The impulse alternates sign along the chain; no closed motif is present.',
-      cs: 'Impulz střídá znaménko podél řetězce; není přítomen uzavřený motiv.',
+      en: 'Each edge flips the sign, so four flips cancel: the output receives +1 after four steps (0, 0, 0, +1, 0 …).',
+      cs: 'Každá hrana obrací znaménko, takže čtyři obrácení se vyruší: výstup obdrží +1 po čtyřech krocích (0, 0, 0, +1, 0 …).',
     },
     edges: [[0, 1, -1], [1, 2, -1], [2, 3, -1], [3, 4, -1]],
-    tags: ['chain', 'acyclic'],
+    tags: ['chain', 'acyclic', 'delay'],
   },
   {
     id: 'DL-NET-0013',
@@ -349,6 +349,193 @@ const CATALOG = [
     tags: ['cycle', 'oscillation', 'period-6', 'recurrence'],
   },
 ];
+
+/* ------------------------------------------------------------------ */
+/* Generated catalogue families                                       */
+/* ------------------------------------------------------------------ */
+
+const CS_NUM = { 4: 'čtyř', 5: 'pěti', 6: 'šesti', 7: 'sedmi', 8: 'osmi', 9: 'devíti', 10: 'deseti', 11: 'jedenácti' };
+
+function chainEdges(steps, inverted) {
+  const edges = [];
+  for (let i = 0; i < steps; i++) edges.push([i, i + 1, inverted && i === steps - 1 ? -1 : 1]);
+  return edges;
+}
+
+function ringEdges(length, inverted) {
+  const edges = [[0, 1, 1]];
+  for (let i = 1; i < length; i++) edges.push([i, i + 1, 1]);
+  edges.push([length, 1, inverted ? -1 : 1]);
+  return edges;
+}
+
+function chainTrace(steps, inverted) {
+  const zeros = Array.from({ length: steps - 1 }, () => '0');
+  return [...zeros, inverted ? '−1' : '+1', '0'].join(', ') + ' …';
+}
+
+function cycleTrace(length, inverted) {
+  const unit = inverted
+    ? Array.from({ length: 2 * length }, (_, i) => (i === length - 1 ? '+1' : i === 2 * length - 1 ? '−1' : '0'))
+    : Array.from({ length }, (_, i) => (i === length - 1 ? '+1' : '0'));
+  return `${unit.join(', ')}, ${unit[0]} …`;
+}
+
+function buildFamilyEntries() {
+  const entries = [];
+  let nextId = 22;
+  const makeId = () => `DL-NET-${String(nextId++).padStart(4, '0')}`;
+
+  for (let steps = 4; steps <= 11; steps++) {
+    entries.push({
+      id: makeId(),
+      status: 'KNOWN',
+      name: { en: `${steps}-step delay`, cs: `${CS_NUM[steps]}krokové zpoždění` },
+      operation: { en: `Delay line (${steps} steps)`, cs: `Zpožďovací linka (${steps} kroků)` },
+      topology: {
+        en: `A linear chain of ${steps + 1} nodes with positive edges only.`,
+        cs: `Lineární řetězec ${steps + 1} uzlů, všechny hrany jsou kladné.`,
+      },
+      behavior: {
+        en: `The impulse reaches the output after ${steps} steps: ${chainTrace(steps, false)}`,
+        cs: `Impulz dorazí na výstup po ${steps} krocích: ${chainTrace(steps, false)}`,
+      },
+      edges: chainEdges(steps, false),
+      tags: ['chain', 'delay'],
+    });
+  }
+
+  for (let steps = 3; steps <= 11; steps++) {
+    entries.push({
+      id: makeId(),
+      status: 'KNOWN',
+      name: { en: `Inverting ${steps}-step delay`, cs: `Zpožděná inverze o ${steps} krocích` },
+      operation: { en: `Delayed sign inversion (${steps} steps)`, cs: `Zpožděná inverze znaménka (${steps} kroků)` },
+      topology: {
+        en: `A linear chain of ${steps + 1} nodes whose last edge is negative and the others positive.`,
+        cs: `Lineární řetězec ${steps + 1} uzlů, jehož poslední hrana je záporná a ostatní kladné.`,
+      },
+      behavior: {
+        en: `The impulse reaches the output after ${steps} steps inverted: ${chainTrace(steps, true)}`,
+        cs: `Impulz dorazí na výstup po ${steps} krocích obrácený: ${chainTrace(steps, true)}`,
+      },
+      edges: chainEdges(steps, true),
+      tags: ['chain', 'sign-flip', 'delay'],
+    });
+  }
+
+  for (let length = 3; length <= 11; length++) {
+    entries.push({
+      id: makeId(),
+      status: 'KNOWN',
+      name: { en: `Pulse loop (${length} steps)`, cs: `Pulzní smyčka (${length} kroků)` },
+      operation: { en: `Period-${length} pulse circulation`, cs: `Cirkulace pulzu s periodou ${length}` },
+      topology: {
+        en: `A positive cycle through nodes 1–${length} fed by one positive input edge 0→1; the output is node ${length} inside the cycle.`,
+        cs: `Kladná smyčka přes uzly 1–${length} napájená jednou kladnou vstupní hranou 0→1; výstup je uzel ${length} uvnitř smyčky.`,
+      },
+      behavior: {
+        en: `The impulse circulates and the output fires once every ${length} steps (period ${length}): ${cycleTrace(length, false)}`,
+        cs: `Impulz cirkuluje a výstup vyšle pulz jednou za ${length} kroků (perioda ${length}): ${cycleTrace(length, false)}`,
+      },
+      edges: ringEdges(length, false),
+      tags: ['cycle', 'oscillation', `period-${length}`],
+    });
+  }
+
+  for (let length = 3; length <= 6; length++) {
+    entries.push({
+      id: makeId(),
+      status: 'KNOWN',
+      name: { en: `Negative-feedback ring (${length} nodes)`, cs: `Smyčka se zápornou zpětnou vazbou (${length} uzlů)` },
+      operation: { en: `Period-${2 * length} alternation`, cs: `Alternace s periodou ${2 * length}` },
+      topology: {
+        en: `A cycle through nodes 1–${length} closed by a negative edge ${length}→1, fed by a positive input edge 0→1; the output is node ${length} inside the cycle.`,
+        cs: `Smyčka přes uzly 1–${length} uzavřená zápornou hranou ${length}→1, napájená kladnou vstupní hranou 0→1; výstup je uzel ${length} uvnitř smyčky.`,
+      },
+      behavior: {
+        en: `The impulse returns with a flipped sign on every round; output ΔL repeats with period ${2 * length}: ${cycleTrace(length, true)}`,
+        cs: `Impulz se při každém oběhu vrací s obráceným znaménkem; výstupní ΔL se opakuje s periodou ${2 * length}: ${cycleTrace(length, true)}`,
+      },
+      edges: ringEdges(length, true),
+      tags: ['cycle', 'oscillation', `period-${2 * length}`],
+    });
+  }
+
+  entries.push(
+    {
+      id: makeId(),
+      status: 'KNOWN',
+      name: { en: 'Two-step echo', cs: 'Dvoukroková ozvěna' },
+      operation: { en: 'Echo with the sign preserved (period 2)', cs: 'Ozvěna se zachováním znaménka (perioda 2)' },
+      topology: {
+        en: 'Three nodes with three edges: 0→1+, 0→2− and the feedback 1→0+.',
+        cs: 'Tři uzly se třemi hranami: 0→1+, 0→2− a zpětná vazba 1→0+.',
+      },
+      behavior: {
+        en: 'Output ΔL: −1, 0, −1, 0 … — the impulse returns every two steps with the same sign. Reference recurrence family #6 (h[t] = h[t−2]).',
+        cs: 'Výstupní ΔL: −1, 0, −1, 0 … — impulz se vrací každé dva kroky se stejným znaménkem. Referenční rodina rekurencí #6 (h[t] = h[t−2]).',
+      },
+      edges: [[0, 1, 1], [0, 2, -1], [1, 0, 1]],
+      tags: ['cycle', 'recurrence', 'period-2', 'echo'],
+    },
+    {
+      id: makeId(),
+      status: 'KNOWN',
+      name: { en: 'Sign-inverting two-step echo', cs: 'Dvoukroková ozvěna s obrácením znaménka' },
+      operation: {
+        en: 'Echo with the sign inverted every two steps (period 4)',
+        cs: 'Ozvěna s obrácením znaménka každé dva kroky (perioda 4)',
+      },
+      topology: {
+        en: 'Three nodes with three edges: 0→1−, 0→2− and the feedback 1→0+.',
+        cs: 'Tři uzly se třemi hranami: 0→1−, 0→2− a zpětná vazba 1→0+.',
+      },
+      behavior: {
+        en: 'Output ΔL: −1, 0, +1, 0, −1, 0 … (period 4). Reference recurrence family #5 (h[t] = −h[t−2]).',
+        cs: 'Výstupní ΔL: −1, 0, +1, 0, −1, 0 … (perioda 4). Referenční rodina rekurencí #5 (h[t] = −h[t−2]).',
+      },
+      edges: [[0, 1, -1], [0, 2, -1], [1, 0, 1]],
+      tags: ['cycle', 'recurrence', 'period-4', 'echo'],
+    },
+    {
+      id: makeId(),
+      status: 'KNOWN',
+      name: { en: 'Alternating doubling', cs: 'Střídavé zdvojnásobení' },
+      operation: { en: 'Exponential growth ×(−2) every two steps', cs: 'Exponenciální růst ×(−2) každé dva kroky' },
+      topology: {
+        en: 'Four edges on three nodes: 0→1+, 1→0−, 1→2+ and 2→1− (the output is node 2).',
+        cs: 'Čtyři hrany na třech uzlech: 0→1+, 1→0−, 1→2+ a 2→1− (výstup je uzel 2).',
+      },
+      behavior: {
+        en: 'Output ΔL: 0, +1, 0, −2, 0, +4, 0, −8 … — the magnitude doubles every two steps and the sign alternates. Reference recurrence family #8 (h[t] = −2·h[t−2]).',
+        cs: 'Výstupní ΔL: 0, +1, 0, −2, 0, +4, 0, −8 … — velikost se každé dva kroky zdvojnásobí a znaménko se střídá. Referenční rodina rekurencí #8 (h[t] = −2·h[t−2]).',
+      },
+      edges: [[0, 1, 1], [1, 0, -1], [1, 2, 1], [2, 1, -1]],
+      tags: ['cycle', 'amplification', 'growth', 'recurrence'],
+    },
+    {
+      id: makeId(),
+      status: 'KNOWN',
+      name: { en: 'Alternating Fibonacci growth', cs: 'Střídavá Fibonacciho akumulace' },
+      operation: { en: 'Fibonacci recurrence with alternating sign', cs: 'Fibonacciho rekurence se střídavým znaménkem' },
+      topology: {
+        en: 'Five signed edges on three nodes: 0→1+, 0→2−, 1→0+, 1→2+ and 2→0−.',
+        cs: 'Pět znaménkových hran na třech uzlech: 0→1+, 0→2−, 1→0+, 1→2+ a 2→0−.',
+      },
+      behavior: {
+        en: 'Output ΔL: −1, +1, −2, +3, −5, +8, −13 … — magnitudes follow the Fibonacci numbers and the sign alternates. Reference recurrence family #12 (h[t] = −h[t−1] + h[t−2]).',
+        cs: 'Výstupní ΔL: −1, +1, −2, +3, −5, +8, −13 … — velikosti sledují Fibonacciho čísla a znaménko se střídá. Referenční rodina rekurencí #12 (h[t] = −h[t−1] + h[t−2]).',
+      },
+      edges: [[0, 1, 1], [0, 2, -1], [1, 0, 1], [1, 2, 1], [2, 0, -1]],
+      tags: ['cycle', 'recurrence', 'fibonacci', 'growth'],
+    },
+  );
+
+  return entries;
+}
+
+for (const entry of buildFamilyEntries()) CATALOG.push(entry);
 
 const hydrationCache = new Map();
 

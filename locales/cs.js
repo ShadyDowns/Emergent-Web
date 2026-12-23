@@ -432,8 +432,15 @@ const cs = {
   'classification.known.cancellation': 'Destruktivní sloučení (vyrušení)',
   'classification.known.oscillator': 'Oscilátor se zápornou zpětnou vazbou',
   'classification.known.pulse-loop': 'Pulzní smyčka s kladnou zpětnou vazbou',
-  'classification.known.delay-3': 'Zpožďovací linka o třech krocích',
+  'classification.known.delay-n': 'Zpožďovací linka o {steps} krocích',
+  'classification.known.inverted-delay-n': 'Zpožděná inverze o {steps} krocích',
   'classification.known.inverted-delay': 'Zpožděná inverze (zpožděná negace)',
+  'classification.known.pulse-loop-n': 'Pulzní smyčka s kladnou zpětnou vazbou o {steps} krocích (perioda {period})',
+  'classification.known.oscillator-n': 'Oscilátor se zápornou zpětnou vazbou o {steps} uzlech (perioda {period})',
+  'classification.known.echo-2': 'Dvoukroková ozvěna (perioda 2)',
+  'classification.known.echo-invert-2': 'Dvoukroková ozvěna s obrácením znaménka (perioda 4)',
+  'classification.known.doubling-alt': 'Střídavé zdvojnásobení (×(−2) každé dva kroky)',
+  'classification.known.fibonacci-alt': 'Střídavá Fibonacciho akumulace',
   'classification.known.alternator': 'Střídač znaménka (perioda 2)',
   'classification.known.latch': 'Trvalá konstantní úroveň (paměť)',
   'classification.known.fibonacci': 'Fibonacciho akumulace',
@@ -461,10 +468,24 @@ const cs = {
     'Přesná shoda topologie s ověřenou smyčkou se zápornou zpětnou vazbou; výstup střídá periodu 4 (0, +1, 0, −1 …).',
   'classification.reason.known.pulse-loop':
     'Přesná shoda topologie s ověřenou smyčkou s kladnou zpětnou vazbou; impulz cirkuluje jako pulzní sekvence s periodou 2.',
-  'classification.reason.known.delay-3':
-    'Přesná shoda topologie s ověřeným řetězcem tří kladných hran; impulz dorazí na výstup po třech krocích (0, 0, +1, 0 …).',
+  'classification.reason.known.delay-n':
+    'Přesná shoda topologie s ověřeným řetězcem o {steps} hranách se sudým počtem záporných hran; impulz dorazí na výstup po {steps} krocích nezměněný (+1).',
+  'classification.reason.known.inverted-delay-n':
+    'Přesná shoda topologie s ověřeným řetězcem o {steps} hranách s lichým počtem záporných hran; impulz dorazí na výstup po {steps} krocích obrácený (−1).',
+  'classification.reason.known.pulse-loop-n':
+    'Přesná shoda topologie s ověřenou smyčkou s kladnou zpětnou vazbou a cyklem o {steps} uzlech; impulz cirkuluje a výstup vyšle +1 jednou za {steps} kroků.',
+  'classification.reason.known.oscillator-n':
+    'Přesná shoda topologie s ověřenou smyčkou se zápornou zpětnou vazbou a cyklem o {steps} uzlech; výstup střídá +1 a −1 s periodou {period}.',
+  'classification.reason.known.echo-2':
+    'Přesná shoda topologie s ověřenou tříuzlovou realizací referenční rodiny rekurencí #6 (h[t] = h[t−2]); výstup opakuje −1, 0, −1, 0 …',
+  'classification.reason.known.echo-invert-2':
+    'Přesná shoda topologie s ověřenou tříuzlovou realizací referenční rodiny rekurencí #5 (h[t] = −h[t−2]); výstup opakuje −1, 0, +1, 0 …',
+  'classification.reason.known.doubling-alt':
+    'Přesná shoda topologie se zástupcem referenční rodiny rekurencí #8 (h[t] = −2·h[t−2]); výstup je 0, +1, 0, −2, 0, +4, 0, −8 …',
+  'classification.reason.known.fibonacci-alt':
+    'Přesná shoda topologie se zástupcem referenční rodiny rekurencí #12 (h[t] = −h[t−1] + h[t−2]); výstup je −1, +1, −2, +3, −5, +8 …',
   'classification.reason.known.inverted-delay':
-    'Přesná shoda topologie s ověřeným řetězcem kladné a záporné hrany; výstup obdrží −1 po dvou krocích (0, −1, 0 …).',
+    'Přesná shoda topologie s ověřeným řetězcem dvou hran s jednou zápornou hranou; výstup obdrží −1 po dvou krocích (0, −1, 0 …).',
   'classification.reason.known.alternator':
     'Přesná shoda topologie se zástupcem referenční rodiny rekurencí #3 (h[t] = −h[t−1]); výstup střídá +1, −1, +1, −1 … s periodou 2.',
   'classification.reason.known.latch':
@@ -507,6 +528,7 @@ const cs = {
   'metric.label.recurrence': 'rekurence',
   'metric.label.fibonacci': 'Fibonacci',
   'metric.label.growth': 'růst',
+  'metric.label.echo': 'ozvěna',
   'metric.label.candidate': 'kandidát',
   'metric.label.period-1': 'perioda 1',
   'metric.label.period-2': 'perioda 2',
@@ -520,6 +542,16 @@ const cs = {
   'metric.label.period-10': 'perioda 10',
   'metric.label.period-11': 'perioda 11',
   'metric.label.period-12': 'perioda 12',
+  'metric.label.period-13': 'perioda 13',
+  'metric.label.period-14': 'perioda 14',
+  'metric.label.period-15': 'perioda 15',
+  'metric.label.period-16': 'perioda 16',
+  'metric.label.period-17': 'perioda 17',
+  'metric.label.period-18': 'perioda 18',
+  'metric.label.period-19': 'perioda 19',
+  'metric.label.period-20': 'perioda 20',
+  'metric.label.period-21': 'perioda 21',
+  'metric.label.period-22': 'perioda 22',
 
   /* ---------------- timeline ---------------- */
   'timeline.step': 'Krok {step}',

@@ -432,8 +432,15 @@ const en = {
   'classification.known.cancellation': 'Destructive merge (cancellation)',
   'classification.known.oscillator': 'Negative-feedback oscillator',
   'classification.known.pulse-loop': 'Positive-feedback pulse loop',
-  'classification.known.delay-3': 'Three-step delay line',
+  'classification.known.delay-n': 'Delay line of {steps} steps',
+  'classification.known.inverted-delay-n': 'Inverting delay of {steps} steps',
   'classification.known.inverted-delay': 'Inverting delay (delayed negation)',
+  'classification.known.pulse-loop-n': 'Positive-feedback pulse loop of {steps} steps (period {period})',
+  'classification.known.oscillator-n': 'Negative-feedback oscillator of {steps} nodes (period {period})',
+  'classification.known.echo-2': 'Two-step echo (period 2)',
+  'classification.known.echo-invert-2': 'Sign-inverting two-step echo (period 4)',
+  'classification.known.doubling-alt': 'Alternating doubling (×(−2) every two steps)',
+  'classification.known.fibonacci-alt': 'Alternating Fibonacci growth',
   'classification.known.alternator': 'Sign alternator (period 2)',
   'classification.known.latch': 'Sustained constant level (memory)',
   'classification.known.fibonacci': 'Fibonacci accumulation',
@@ -461,10 +468,24 @@ const en = {
     'Exact topology match with the verified negative-feedback loop; the output alternates through a period-4 sequence (0, +1, 0, −1 …).',
   'classification.reason.known.pulse-loop':
     'Exact topology match with the verified positive-feedback loop; the impulse circulates as a period-2 pulse sequence.',
-  'classification.reason.known.delay-3':
-    'Exact topology match with the verified chain of three positive edges; the impulse arrives at the output after three steps (0, 0, +1, 0 …).',
+  'classification.reason.known.delay-n':
+    'Exact topology match with a verified chain of {steps} edges with an even number of negative edges; the impulse reaches the output after {steps} steps unchanged (+1).',
+  'classification.reason.known.inverted-delay-n':
+    'Exact topology match with a verified chain of {steps} edges with an odd number of negative edges; the impulse reaches the output after {steps} steps inverted (−1).',
+  'classification.reason.known.pulse-loop-n':
+    'Exact topology match with a verified positive-feedback ring whose cycle has {steps} nodes; the impulse circulates and the output fires +1 once every {steps} steps.',
+  'classification.reason.known.oscillator-n':
+    'Exact topology match with a verified negative-feedback ring whose cycle has {steps} nodes; the output alternates +1 and −1 with period {period}.',
+  'classification.reason.known.echo-2':
+    'Exact topology match with a verified three-node realisation of reference recurrence family #6 (h[t] = h[t−2]); the output repeats −1, 0, −1, 0 …',
+  'classification.reason.known.echo-invert-2':
+    'Exact topology match with a verified three-node realisation of reference recurrence family #5 (h[t] = −h[t−2]); the output repeats −1, 0, +1, 0 …',
+  'classification.reason.known.doubling-alt':
+    'Exact topology match with the representative of reference recurrence family #8 (h[t] = −2·h[t−2]); the output is 0, +1, 0, −2, 0, +4, 0, −8 …',
+  'classification.reason.known.fibonacci-alt':
+    'Exact topology match with the representative of reference recurrence family #12 (h[t] = −h[t−1] + h[t−2]); the output is −1, +1, −2, +3, −5, +8 …',
   'classification.reason.known.inverted-delay':
-    'Exact topology match with the verified positive-then-negative chain; the output receives −1 after two steps (0, −1, 0 …).',
+    'Exact topology match with a verified two-edge chain containing one negative edge; the output receives −1 after two steps (0, −1, 0 …).',
   'classification.reason.known.alternator':
     'Exact topology match with the representative of reference recurrence family #3 (h[t] = −h[t−1]); the output alternates +1, −1, +1, −1 … with period 2.',
   'classification.reason.known.latch':
@@ -507,6 +528,7 @@ const en = {
   'metric.label.recurrence': 'recurrence',
   'metric.label.fibonacci': 'Fibonacci',
   'metric.label.growth': 'growth',
+  'metric.label.echo': 'echo',
   'metric.label.candidate': 'candidate',
   'metric.label.period-1': 'period 1',
   'metric.label.period-2': 'period 2',
@@ -520,6 +542,16 @@ const en = {
   'metric.label.period-10': 'period 10',
   'metric.label.period-11': 'period 11',
   'metric.label.period-12': 'period 12',
+  'metric.label.period-13': 'period 13',
+  'metric.label.period-14': 'period 14',
+  'metric.label.period-15': 'period 15',
+  'metric.label.period-16': 'period 16',
+  'metric.label.period-17': 'period 17',
+  'metric.label.period-18': 'period 18',
+  'metric.label.period-19': 'period 19',
+  'metric.label.period-20': 'period 20',
+  'metric.label.period-21': 'period 21',
+  'metric.label.period-22': 'period 22',
 
   /* ---------------- timeline ---------------- */
   'timeline.step': 'Step {step}',
