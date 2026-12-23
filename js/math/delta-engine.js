@@ -420,6 +420,70 @@ const KNOWN_MOTIFS = [
     operationKey: 'pulse-loop',
     expect: (a) => a.period === 2,
   },
+  {
+    id: 'three-step-delay',
+    edges: [[0, 1, 1], [1, 2, 1], [2, 3, 1]],
+    operationKey: 'delay-3',
+    expect: (a) => a.deltaOut[0] === 0 && a.deltaOut[1] === 0 && a.deltaOut[2] === 1 && a.deltaOut[3] === 0,
+  },
+  {
+    id: 'inverting-delay',
+    edges: [[0, 1, 1], [1, 2, -1]],
+    operationKey: 'inverted-delay',
+    expect: (a) => a.deltaOut[0] === 0 && a.deltaOut[1] === -1 && a.deltaOut[2] === 0,
+  },
+  /* The next six motifs are the smallest representatives of recurrence
+     families listed in Reference/…/RODINY_REKURENCI.json (family number in
+     the comment). Their output was re-verified against the local rule. */
+  {
+    id: 'sign-alternator', // family 3: h[t] = −h[t−1]
+    edges: [[0, 1, 1], [0, 2, 1], [1, 2, -1], [2, 1, -1]],
+    operationKey: 'alternator',
+    expect: (a) =>
+      a.period === 2 && a.deltaOut[0] === 1 && a.deltaOut[1] === -1 && a.deltaOut[2] === 1 && a.deltaOut[3] === -1,
+  },
+  {
+    id: 'constant-latch', // family 4: h[t] = h[t−1]
+    edges: [[0, 1, 1], [0, 2, -1], [1, 2, -1], [2, 1, -1]],
+    operationKey: 'latch',
+    expect: (a) => a.period === 1 && a.deltaOut.every((x) => x === -1),
+  },
+  {
+    id: 'fibonacci-accumulator', // family 11: h[t] = h[t−1] + h[t−2]
+    edges: [[0, 1, 1], [0, 2, 1], [1, 0, 1], [1, 2, 1], [2, 0, 1]],
+    operationKey: 'fibonacci',
+    expect: (a) => {
+      const expected = [1, 1, 2, 3, 5, 8, 13, 21, 34, 55];
+      return expected.every((value, index) => a.deltaOut[index] === value);
+    },
+  },
+  {
+    id: 'geometric-doubling', // family 7: h[t] = 2·h[t−2]
+    edges: [[0, 1, 1], [0, 2, -1], [1, 0, 1], [2, 0, -1]],
+    operationKey: 'doubling',
+    expect: (a) => {
+      for (let k = 0; k < 12; k++) {
+        if (a.deltaOut[2 * k] !== -(2 ** k)) return false;
+        if (a.deltaOut[2 * k + 1] !== 0) return false;
+      }
+      return true;
+    },
+  },
+  {
+    id: 'three-phase-oscillator', // family 10: h[t] = −h[t−1] − h[t−2]
+    edges: [[0, 1, 1], [0, 2, 1], [1, 0, 1], [1, 2, -1], [2, 0, -1]],
+    operationKey: 'period-3',
+    expect: (a) => a.period === 3 && a.deltaOut[0] === 1 && a.deltaOut[1] === -1 && a.deltaOut[2] === 0 && a.deltaOut[3] === 1,
+  },
+  {
+    id: 'six-phase-oscillator', // family 9: h[t] = h[t−1] − h[t−2]
+    edges: [[0, 1, 1], [0, 2, 1], [1, 0, 1], [1, 2, 1], [2, 0, -1]],
+    operationKey: 'period-6',
+    expect: (a) => {
+      const cycle = [1, 1, 0, -1, -1, 0];
+      return a.period === 6 && cycle.every((value, index) => a.deltaOut[index] === value) && a.deltaOut[6] === 1;
+    },
+  },
 ];
 
 function sameEdgeSet(a, b) {

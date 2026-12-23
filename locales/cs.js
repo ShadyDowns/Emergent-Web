@@ -432,6 +432,14 @@ const cs = {
   'classification.known.cancellation': 'Destruktivní sloučení (vyrušení)',
   'classification.known.oscillator': 'Oscilátor se zápornou zpětnou vazbou',
   'classification.known.pulse-loop': 'Pulzní smyčka s kladnou zpětnou vazbou',
+  'classification.known.delay-3': 'Zpožďovací linka o třech krocích',
+  'classification.known.inverted-delay': 'Zpožděná inverze (zpožděná negace)',
+  'classification.known.alternator': 'Střídač znaménka (perioda 2)',
+  'classification.known.latch': 'Trvalá konstantní úroveň (paměť)',
+  'classification.known.fibonacci': 'Fibonacciho akumulace',
+  'classification.known.doubling': 'Geometrické zdvojnásobení (zesílení)',
+  'classification.known.period-3': 'Třífázový oscilátor rekurence',
+  'classification.known.period-6': 'Šestifázový oscilátor rekurence',
   'classification.candidate.title': 'Nevyřešená struktura s pozoruhodným chováním',
   'classification.unclassified.title': 'Žádná shoda v katalogu',
   'classification.v8dTitle': 'Relační rámce V8D',
@@ -453,6 +461,22 @@ const cs = {
     'Přesná shoda topologie s ověřenou smyčkou se zápornou zpětnou vazbou; výstup střídá periodu 4 (0, +1, 0, −1 …).',
   'classification.reason.known.pulse-loop':
     'Přesná shoda topologie s ověřenou smyčkou s kladnou zpětnou vazbou; impulz cirkuluje jako pulzní sekvence s periodou 2.',
+  'classification.reason.known.delay-3':
+    'Přesná shoda topologie s ověřeným řetězcem tří kladných hran; impulz dorazí na výstup po třech krocích (0, 0, +1, 0 …).',
+  'classification.reason.known.inverted-delay':
+    'Přesná shoda topologie s ověřeným řetězcem kladné a záporné hrany; výstup obdrží −1 po dvou krocích (0, −1, 0 …).',
+  'classification.reason.known.alternator':
+    'Přesná shoda topologie se zástupcem referenční rodiny rekurencí #3 (h[t] = −h[t−1]); výstup střídá +1, −1, +1, −1 … s periodou 2.',
+  'classification.reason.known.latch':
+    'Přesná shoda topologie se zástupcem referenční rodiny rekurencí #4 (h[t] = h[t−1]); výstup drží každý krok −1, kumulované L tedy lineárně klesá.',
+  'classification.reason.known.fibonacci':
+    'Přesná shoda topologie se zástupcem referenční rodiny rekurencí #11 (h[t] = h[t−1] + h[t−2]); výstup roste 1, 1, 2, 3, 5, 8, 13 …',
+  'classification.reason.known.doubling':
+    'Přesná shoda topologie se zástupcem referenční rodiny rekurencí #7 (h[t] = 2·h[t−2]); velikost výstupu se každé dva kroky zdvojnásobí (−1, 0, −2, 0, −4, 0 …).',
+  'classification.reason.known.period-3':
+    'Přesná shoda topologie se zástupcem referenční rodiny rekurencí #10 (h[t] = −h[t−1] − h[t−2]); výstup opakuje 1, −1, 0 … s periodou 3.',
+  'classification.reason.known.period-6':
+    'Přesná shoda topologie se zástupcem referenční rodiny rekurencí #9 (h[t] = h[t−1] − h[t−2]); výstup opakuje 1, 1, 0, −1, −1, 0 … s periodou 6.',
   'classification.reason.candidate':
     'Žádná katalogizovaná operace neodpovídá, ale topologie překročila heuristickou hranici zajímavosti. Je to výzva k další analýze, nikoli objev.',
   'classification.reason.unclassified':
@@ -477,6 +501,12 @@ const cs = {
   'metric.label.addition': 'sčítání',
   'metric.label.cancellation': 'vyrušení',
   'metric.label.oscillation': 'oscilace',
+  'metric.label.delay': 'zpoždění',
+  'metric.label.alternation': 'střídání',
+  'metric.label.memory': 'paměť',
+  'metric.label.recurrence': 'rekurence',
+  'metric.label.fibonacci': 'Fibonacci',
+  'metric.label.growth': 'růst',
   'metric.label.candidate': 'kandidát',
   'metric.label.period-1': 'perioda 1',
   'metric.label.period-2': 'perioda 2',

@@ -76,7 +76,8 @@ První karta aplikace se po otevření stránky sama rozjede — není potřeba 
 
 ### Atlas (`#atlas`)
 
-- 13 statických položek katalogu `DL-NET-0001` … `DL-NET-0013`: 8 ověřených motivů `KNOWN`, 3 `CANDIDATE`, 2 `UNCLASSIFIED`.
+- 21 statických položek katalogu `DL-NET-0001` … `DL-NET-0021`: 16 ověřených motivů `KNOWN`, 3 `CANDIDATE`, 2 `UNCLASSIFIED`.
+- Osm původních `KNOWN` motivů (identity, negace, dvoukrokové zpoždění, kopie, součet, vyrušení, záporná oscilace, kladná pulzní smyčka) doplňuje osm nových ověřených operací: trojkrokové zpoždění, zpožděná inverze, střídač znaménka (perioda 2), trvalá konstantní úroveň (paměť), Fibonacciho akumulace, geometrické zdvojnásobení, třífázový a šestifázový oscilátor rekurence. Šest z nich jsou nejmenší ověření zástupci rodin z referenční tabulky `RODINY_REKURENCI.json` (čísla rodin 3, 4, 7, 9, 10, 11); jejich výstupní posloupnosti byly znovu ověřeny proti lokálnímu pravidlu v0.1.
 - Chování každé položky se **počítá živě** z matematického jádra, nikoli opisem z tabulky.
 - Filtry podle stavu, fulltextové hledání (ID, název, hrany, štítky).
 - **Detail** v modálním okně: topologie, chování vstup→výstup, ΔL reprezentace, prvních 24 kroků výstupu a kumulovaného `L`, zdroj, seed.

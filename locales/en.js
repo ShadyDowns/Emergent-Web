@@ -432,6 +432,14 @@ const en = {
   'classification.known.cancellation': 'Destructive merge (cancellation)',
   'classification.known.oscillator': 'Negative-feedback oscillator',
   'classification.known.pulse-loop': 'Positive-feedback pulse loop',
+  'classification.known.delay-3': 'Three-step delay line',
+  'classification.known.inverted-delay': 'Inverting delay (delayed negation)',
+  'classification.known.alternator': 'Sign alternator (period 2)',
+  'classification.known.latch': 'Sustained constant level (memory)',
+  'classification.known.fibonacci': 'Fibonacci accumulation',
+  'classification.known.doubling': 'Geometric doubling (amplification)',
+  'classification.known.period-3': 'Three-phase recurrence oscillator',
+  'classification.known.period-6': 'Six-phase recurrence oscillator',
   'classification.candidate.title': 'Unresolved structure with notable behaviour',
   'classification.unclassified.title': 'No catalogued match',
   'classification.v8dTitle': 'V8D relational frames',
@@ -453,6 +461,22 @@ const en = {
     'Exact topology match with the verified negative-feedback loop; the output alternates through a period-4 sequence (0, +1, 0, −1 …).',
   'classification.reason.known.pulse-loop':
     'Exact topology match with the verified positive-feedback loop; the impulse circulates as a period-2 pulse sequence.',
+  'classification.reason.known.delay-3':
+    'Exact topology match with the verified chain of three positive edges; the impulse arrives at the output after three steps (0, 0, +1, 0 …).',
+  'classification.reason.known.inverted-delay':
+    'Exact topology match with the verified positive-then-negative chain; the output receives −1 after two steps (0, −1, 0 …).',
+  'classification.reason.known.alternator':
+    'Exact topology match with the representative of reference recurrence family #3 (h[t] = −h[t−1]); the output alternates +1, −1, +1, −1 … with period 2.',
+  'classification.reason.known.latch':
+    'Exact topology match with the representative of reference recurrence family #4 (h[t] = h[t−1]); the output holds −1 every step, so the accumulated L falls linearly.',
+  'classification.reason.known.fibonacci':
+    'Exact topology match with the representative of reference recurrence family #11 (h[t] = h[t−1] + h[t−2]); the output grows 1, 1, 2, 3, 5, 8, 13 …',
+  'classification.reason.known.doubling':
+    'Exact topology match with the representative of reference recurrence family #7 (h[t] = 2·h[t−2]); the output magnitude doubles every two steps (−1, 0, −2, 0, −4, 0 …).',
+  'classification.reason.known.period-3':
+    'Exact topology match with the representative of reference recurrence family #10 (h[t] = −h[t−1] − h[t−2]); the output repeats 1, −1, 0 … with period 3.',
+  'classification.reason.known.period-6':
+    'Exact topology match with the representative of reference recurrence family #9 (h[t] = h[t−1] − h[t−2]); the output repeats 1, 1, 0, −1, −1, 0 … with period 6.',
   'classification.reason.candidate':
     'No catalogued operation matched, but the topology reaches the heuristic interest threshold. This is a prompt for further analysis, not a discovery.',
   'classification.reason.unclassified':
@@ -477,6 +501,12 @@ const en = {
   'metric.label.addition': 'addition',
   'metric.label.cancellation': 'cancellation',
   'metric.label.oscillation': 'oscillation',
+  'metric.label.delay': 'delay',
+  'metric.label.alternation': 'alternation',
+  'metric.label.memory': 'memory',
+  'metric.label.recurrence': 'recurrence',
+  'metric.label.fibonacci': 'Fibonacci',
+  'metric.label.growth': 'growth',
   'metric.label.candidate': 'candidate',
   'metric.label.period-1': 'period 1',
   'metric.label.period-2': 'period 2',

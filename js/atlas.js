@@ -220,6 +220,134 @@ const CATALOG = [
     edges: [[0, 1, 1], [0, 2, -1], [1, 3, 1], [2, 3, -1], [3, 4, 1]],
     tags: ['branch', 'merge', 'acyclic'],
   },
+  {
+    id: 'DL-NET-0014',
+    status: 'KNOWN',
+    name: { en: 'Three-step delay', cs: 'Trojkrokové zpoždění' },
+    operation: { en: 'Delay line of three steps', cs: 'Zpožďovací linka o třech krocích' },
+    topology: {
+      en: 'A linear chain of four nodes with three positive edges.',
+      cs: 'Lineární řetězec čtyř uzlů se třemi kladnými hranami.',
+    },
+    behavior: {
+      en: 'The impulse reaches the output after three elementary steps: 0, 0, +1, 0 …',
+      cs: 'Impulz dorazí na výstup po třech elementárních krocích: 0, 0, +1, 0 …',
+    },
+    edges: [[0, 1, 1], [1, 2, 1], [2, 3, 1]],
+    tags: ['chain', 'delay'],
+  },
+  {
+    id: 'DL-NET-0015',
+    status: 'KNOWN',
+    name: { en: 'Inverting delay', cs: 'Zpožděná inverze' },
+    operation: { en: 'Delayed sign inversion (subtraction)', cs: 'Zpožděná inverze znaménka (odečtení)' },
+    topology: {
+      en: 'Three nodes in a chain: one positive edge followed by one negative edge.',
+      cs: 'Tři uzly v řetězci: jedna kladná hrana následovaná jednou zápornou.',
+    },
+    behavior: {
+      en: 'The output receives −1 two steps after the impulse: 0, −1, 0 …',
+      cs: 'Výstup obdrží −1 dva kroky po impulzu: 0, −1, 0 …',
+    },
+    edges: [[0, 1, 1], [1, 2, -1]],
+    tags: ['chain', 'sign-flip', 'delay'],
+  },
+  {
+    id: 'DL-NET-0016',
+    status: 'KNOWN',
+    name: { en: 'Sign alternator', cs: 'Střídač znaménka' },
+    operation: { en: 'Alternation of sign every step', cs: 'Střídání znaménka každým krokem' },
+    topology: {
+      en: 'Four edges on three nodes: the source feeds both nodes and nodes 1 and 2 are cross-coupled by negative edges.',
+      cs: 'Čtyři hrany na třech uzlech: zdroj napájí oba uzly a uzly 1 a 2 jsou vzájemně propojené zápornými hranami.',
+    },
+    behavior: {
+      en: 'Output ΔL: +1, −1, +1, −1 … with no zero phases (period 2). Reference recurrence family #3 (h[t] = −h[t−1]).',
+      cs: 'Výstupní ΔL: +1, −1, +1, −1 … bez nulových fází (perioda 2). Referenční rodina rekurencí #3 (h[t] = −h[t−1]).',
+    },
+    edges: [[0, 1, 1], [0, 2, 1], [1, 2, -1], [2, 1, -1]],
+    tags: ['cycle', 'oscillation', 'period-2', 'alternation'],
+  },
+  {
+    id: 'DL-NET-0017',
+    status: 'KNOWN',
+    name: { en: 'Sustained constant level', cs: 'Trvalá konstantní úroveň' },
+    operation: { en: 'Memory of a constant level', cs: 'Paměť konstantní úrovně' },
+    topology: {
+      en: 'Four edges on three nodes: the source feeds node 1 positively and node 2 negatively, and nodes 1 and 2 are cross-coupled by negative edges.',
+      cs: 'Čtyři hrany na třech uzlech: zdroj napájí uzel 1 kladně a uzel 2 záporně, uzly 1 a 2 jsou vzájemně propojené zápornými hranami.',
+    },
+    behavior: {
+      en: 'Output ΔL stays at −1 every step (period 1), so the accumulated L falls linearly. Reference recurrence family #4 (h[t] = h[t−1]).',
+      cs: 'Výstupní ΔL zůstává každý krok na −1 (perioda 1), kumulované L tedy lineárně klesá. Referenční rodina rekurencí #4 (h[t] = h[t−1]).',
+    },
+    edges: [[0, 1, 1], [0, 2, -1], [1, 2, -1], [2, 1, -1]],
+    tags: ['cycle', 'memory', 'period-1'],
+  },
+  {
+    id: 'DL-NET-0018',
+    status: 'KNOWN',
+    name: { en: 'Fibonacci accumulation', cs: 'Fibonacciho akumulace' },
+    operation: { en: 'Fibonacci recurrence h[t] = h[t−1] + h[t−2]', cs: 'Fibonacciho rekurence h[t] = h[t−1] + h[t−2]' },
+    topology: {
+      en: 'Five positive edges on three nodes: the source feeds both nodes, both nodes return into the source, and node 1 also feeds node 2.',
+      cs: 'Pět kladných hran na třech uzlech: zdroj napájí oba uzly, oba uzly se vracejí do zdroje a uzel 1 navíc napájí uzel 2.',
+    },
+    behavior: {
+      en: 'Output ΔL: 1, 1, 2, 3, 5, 8, 13, 21 … — every term is the sum of the previous two. Reference recurrence family #11.',
+      cs: 'Výstupní ΔL: 1, 1, 2, 3, 5, 8, 13, 21 … — každý člen je součtem předchozích dvou. Referenční rodina rekurencí #11.',
+    },
+    edges: [[0, 1, 1], [0, 2, 1], [1, 0, 1], [1, 2, 1], [2, 0, 1]],
+    tags: ['cycle', 'recurrence', 'fibonacci', 'growth'],
+  },
+  {
+    id: 'DL-NET-0019',
+    status: 'KNOWN',
+    name: { en: 'Geometric doubling', cs: 'Geometrické zdvojnásobení' },
+    operation: { en: 'Exponential growth (×2 every two steps)', cs: 'Exponenciální růst (×2 každé dva kroky)' },
+    topology: {
+      en: 'Four edges on three nodes: the source feeds node 1 positively and node 2 (the output) negatively, and both nodes send a return edge to the source with the same sign.',
+      cs: 'Čtyři hrany na třech uzlech: zdroj napájí uzel 1 kladně a uzel 2 (výstup) záporně a oba uzly posílají zpětnou hranu do zdroje se stejným znaménkem.',
+    },
+    behavior: {
+      en: 'Output ΔL: −1, 0, −2, 0, −4, 0, −8 … — the magnitude doubles every two steps and odd steps stay at zero. Reference recurrence family #7 (h[t] = 2·h[t−2]).',
+      cs: 'Výstupní ΔL: −1, 0, −2, 0, −4, 0, −8 … — velikost se každé dva kroky zdvojnásobí a liché kroky zůstávají nulové. Referenční rodina rekurencí #7 (h[t] = 2·h[t−2]).',
+    },
+    edges: [[0, 1, 1], [0, 2, -1], [1, 0, 1], [2, 0, -1]],
+    tags: ['cycle', 'amplification', 'growth'],
+  },
+  {
+    id: 'DL-NET-0020',
+    status: 'KNOWN',
+    name: { en: 'Three-phase oscillator', cs: 'Třífázový oscilátor' },
+    operation: { en: 'Period-3 recurrence h[t] = −h[t−1] − h[t−2]', cs: 'Rekurence s periodou 3: h[t] = −h[t−1] − h[t−2]' },
+    topology: {
+      en: 'Five signed edges on three nodes: 0→1+, 0→2+, 1→0+, 1→2− and 2→0−.',
+      cs: 'Pět znaménkových hran na třech uzlech: 0→1+, 0→2+, 1→0+, 1→2− a 2→0−.',
+    },
+    behavior: {
+      en: 'Output ΔL repeats 1, −1, 0, 1, −1, 0 … (period 3). Reference recurrence family #10.',
+      cs: 'Výstupní ΔL opakuje 1, −1, 0, 1, −1, 0 … (perioda 3). Referenční rodina rekurencí #10.',
+    },
+    edges: [[0, 1, 1], [0, 2, 1], [1, 0, 1], [1, 2, -1], [2, 0, -1]],
+    tags: ['cycle', 'oscillation', 'period-3', 'recurrence'],
+  },
+  {
+    id: 'DL-NET-0021',
+    status: 'KNOWN',
+    name: { en: 'Six-phase oscillator', cs: 'Šestifázový oscilátor' },
+    operation: { en: 'Period-6 recurrence h[t] = h[t−1] − h[t−2]', cs: 'Rekurence s periodou 6: h[t] = h[t−1] − h[t−2]' },
+    topology: {
+      en: 'Five signed edges on three nodes: 0→1+, 0→2+, 1→0+, 1→2+ and 2→0−; only the return from the output to the source is negative.',
+      cs: 'Pět znaménkových hran na třech uzlech: 0→1+, 0→2+, 1→0+, 1→2+ a 2→0−; záporná je jen zpětná hrana z výstupu do zdroje.',
+    },
+    behavior: {
+      en: 'Output ΔL repeats 1, 1, 0, −1, −1, 0 … (period 6). Reference recurrence family #9.',
+      cs: 'Výstupní ΔL opakuje 1, 1, 0, −1, −1, 0 … (perioda 6). Referenční rodina rekurencí #9.',
+    },
+    edges: [[0, 1, 1], [0, 2, 1], [1, 0, 1], [1, 2, 1], [2, 0, -1]],
+    tags: ['cycle', 'oscillation', 'period-6', 'recurrence'],
+  },
 ];
 
 const hydrationCache = new Map();
